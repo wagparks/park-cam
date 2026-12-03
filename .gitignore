@@ -3,3 +3,22 @@ node_modules/
 __pycache__/
 *.log
 dist/
+
+# Python virtual environment
+.venv/
+
+# Local configuration and credentials
+.webcamData.json
+.weatherStationData.json
+config.json
+
+# Generated webcam images
+camImage.jpg
+snapshot.jpg
+writeDemo.jpeg
+writeDemo-*.jpeg
+lastImage.txt
+
+# Runtime data and logs
+runtime/
+logs/
