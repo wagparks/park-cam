@@ -61,6 +61,35 @@ def text_on_jpeg(image_path, text, output_path, font_path, font_size, text_color
 
 def main():
     
+    with open("config.json", "r") as file:
+        config = json.load(file)
+
+    environment = config["environment"]
+    awsConfig = config["aws"]
+    localWebConfig = config["local_web"]
+
+    print(f"Environment: {environment}")
+    print(f"AWS bucket: {awsConfig['bucket']}")
+    print(f"AWS profile: {awsConfig['profile']}")
+
+    if environment not in ("development", "production"):
+        raise RuntimeError("Invalid environment")
+
+    if environment == "development":
+        if awsConfig["bucket"] != "whitefish-dog-park-cam-dev":
+            raise RuntimeError(
+                "Invalid development AWS bucket"
+            )
+
+        if awsConfig["profile"] != "dogpark-dev":
+            raise RuntimeError(
+                "Invalid development AWS profile"
+            )
+
+        if localWebConfig["enabled"]:
+            raise RuntimeError(
+                "Local web publishing is disabled in development"
+            )
     now = datetime.now()
     picFormattedString = now.strftime("%b-%d-%Y %H:%M")
     
@@ -122,22 +151,53 @@ def main():
     text = "Temp: " + stationTemp + "F Wind: " + stationWindSpeed + "mph " + stationWindDir + "\nToday's Prec: " + stationPrecipToday + "in. Feels Like: " + stationFeelsLike +  "F\n" + picFormattedString
     text_on_jpeg(imagePath, text, outputPath, font_path, font_size, text_color, position)
     
-    # copy files to local web server
-    
-    subprocess.run(["sudo", "cp", outputPath, "/var/www/html/"])
-    subprocess.run(["sudo", "unlink", "/var/www/html/writeDemo.jpeg"])
-    subprocess.run(["sudo", "ln", "-s",  "/var/www/html/" + outputPath, "/var/www/html/writeDemo.jpeg"])
-    
-    
-    #copy files to s3
-    
-    s3 = boto3.resource('s3')
-    s3Bucket = "whitefish-dog-park-cam"
+    # Copy files to local web server
 
-    # s3.Bucket(s3Bucket).upload_file(outputPath, outputPath)
-    s3.Bucket(s3Bucket).upload_file(outputPath, awsFileName)
-    s3.Bucket(s3Bucket).upload_file(outputPath, "images/currentImage.jpeg")
-    
+    if localWebConfig["enabled"]:
+        webDirectory = localWebConfig["directory"]
+
+        subprocess.run(
+            ["sudo", "cp", outputPath, webDirectory + "/"],
+            check=True
+        )
+
+        subprocess.run(
+            [
+                "sudo", "ln", "-sfn",
+                webDirectory + "/" + outputPath,
+                webDirectory + "/writeDemo.jpeg"
+            ],
+            check=True
+        )
+    else:
+        print("Local web publishing disabled")
+
+    # Copy files to AWS S3
+
+    if awsConfig["enabled"]:
+        session = boto3.Session(
+            profile_name=awsConfig["profile"],
+            region_name=awsConfig["region"]
+        )
+
+        s3 = session.resource("s3")
+        s3Bucket = awsConfig["bucket"]
+
+        for objectName in (
+            awsFileName,
+            "images/currentImage.jpeg"
+        ):
+            s3.Bucket(s3Bucket).upload_file(
+                outputPath,
+                objectName,
+                ExtraArgs={
+                    "ContentType": "image/jpeg"
+                }
+            )
+
+            print(f"Uploaded: {s3Bucket}/{objectName}")
+    else:
+        print("AWS publishing disabled")
     
     subprocess.run(["rm", outputPath])
     

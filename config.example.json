@@ -1,0 +1,19 @@
+{
+    "environment": "development",
+    "aws": {
+        "profile": "dogpark-dev",
+        "region": "us-east-2",
+        "bucket": "whitefish-dog-park-cam-dev",
+        "enabled": true
+    },
+    "local_web": {
+        "enabled": false,
+        "directory": "/var/www/html/dev"
+    },
+    "telegram": {
+        "enabled": false
+    },
+    "logging": {
+        "level": "DEBUG"
+    }
+}
