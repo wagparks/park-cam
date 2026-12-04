@@ -159,16 +159,55 @@ def main():
     position = (10, 700)
 
     logger.debug("Requesting weather station data")
-    stationWeatherData = getWeather()
-    logger.info("Weather station data retrieved")
 
-    stationTemp = str(stationWeatherData["temperature"])
-    stationWindSpeed = str(stationWeatherData["windSpeed"])
-    stationWindDir = str(stationWeatherData["windDirection"])
-    stationPrecipToday = str(stationWeatherData["precToday"])
-    stationUv = str(stationWeatherData["uv"])
-    stationFeelsLike = str(stationWeatherData["feelsLike"])
-    text = "Temp: " + stationTemp + "F Wind: " + stationWindSpeed + "mph " + stationWindDir + "\nToday's Prec: " + stationPrecipToday + "in. Feels Like: " + stationFeelsLike +  "F\n" + picFormattedString
+    stationWeatherData = getWeather(config)
+
+    weatherStatus = stationWeatherData["status"]
+
+    logger.info(
+        "Weather overlay status: %s",
+        weatherStatus
+    )
+
+    if weatherStatus == "fresh":
+
+        text = (
+            f"Temp: {stationWeatherData['temperature']}F "
+            f"Wind: {stationWeatherData['windSpeed']}mph "
+            f"{stationWeatherData['windDirection']}\n"
+            f"Today's Prec: {stationWeatherData['precToday']}in. "
+            f"Feels Like: {stationWeatherData['feelsLike']}F\n"
+            f"{picFormattedString}"
+        )
+
+    elif weatherStatus == "stale":
+
+        observationTime = datetime.fromtimestamp(
+            stationWeatherData["timestamp"]
+        ).strftime("%H:%M")
+
+        text = (
+            f"Temp: {stationWeatherData['temperature']}F "
+            f"Wind: {stationWeatherData['windSpeed']}mph "
+            f"{stationWeatherData['windDirection']}\n"
+            f"Weather as of {observationTime} (stale)\n"
+            f"{picFormattedString}"
+        )
+
+        logger.warning(
+            "Displaying stale weather observations"
+        )
+
+    else:
+
+        text = (
+            "Weather temporarily unavailable\n\n"
+            f"{picFormattedString}"
+        )
+
+        logger.warning(
+            "Publishing webcam image without weather observations"
+        )
     text_on_jpeg(imagePath, text, outputPath, font_path, font_size, text_color, position)
     logger.debug("Image overlay processing finished")
 
