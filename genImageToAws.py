@@ -5,6 +5,11 @@ from datetime import datetime
 import boto3
 from getWeather import getWeather
 from getSnapshot import getSnapshot
+import logging
+import time
+from parkLogging import setupLogging
+
+logger = logging.getLogger("parkCam.main")
 
 def opaqueBox_on_jpeg(image_path, output_path, box_coords, fill_color):
     # Open the image
@@ -38,7 +43,7 @@ def text_on_jpeg(image_path, text, output_path, font_path, font_size, text_color
     #     font_size: Size of the font in points.
     #     text_color: Color of the text as an RGB tuple (e.g., (0, 0, 0) for black).
     #     position: (x, y) coordinates of the text's top-left corner.
-    
+
     try:
         img = Image.open(image_path)
         draw = ImageDraw.Draw(img)
@@ -57,20 +62,26 @@ def text_on_jpeg(image_path, text, output_path, font_path, font_size, text_color
         print(f"Error: Image file not found at {image_path}")
     except Exception as e:
         print(f"An error occurred: {e}")
-        
+
 
 def main():
-    
+
+    startTime = time.monotonic()
+
     with open("config.json", "r") as file:
         config = json.load(file)
+
+    setupLogging(config)
+
+    logger.info("Starting webcam application")
 
     environment = config["environment"]
     awsConfig = config["aws"]
     localWebConfig = config["local_web"]
 
-    print(f"Environment: {environment}")
-    print(f"AWS bucket: {awsConfig['bucket']}")
-    print(f"AWS profile: {awsConfig['profile']}")
+    logger.info("Environment: %s", environment)
+    logger.debug("AWS bucket: %s", awsConfig["bucket"])
+    logger.debug("AWS profile: %s", awsConfig["profile"])
 
     if environment not in ("development", "production"):
         raise RuntimeError("Invalid environment")
@@ -92,13 +103,13 @@ def main():
             )
     now = datetime.now()
     picFormattedString = now.strftime("%b-%d-%Y %H:%M")
-    
+
     with open('lastImage.txt', 'r') as file:
         lastPicDirection = file.readline()
-        
+
     with open('.webcamData.json', 'r') as file:
         webCamData = json.load(file)
-        
+
     for webCam in webCamData:
         if webCam["name"] != lastPicDirection:
             picDirection = webCam["name"]
@@ -106,25 +117,30 @@ def main():
             with open('lastImage.txt', 'w') as file:
                 file.writelines(picDirection)
             break
-    
-    
+
+
+    logger.info("Selected camera: %s", picDirection)
+
+    logger.debug("Requesting camera snapshot")
     imagePath = getSnapshot(picDirection)
+    logger.debug("Camera snapshot function returned: %s", imagePath)
+
     outputPath = "writeDemo-" + now.strftime("%s") +".jpeg"
-     
-    
+
+
     # create opaque top box
     boxCoords = (0, 0, 600, 85)
     fillColor = (0, 0, 0, 128)
     opaqueBox_on_jpeg(imagePath, outputPath, boxCoords, fillColor)
-    
+
     imagePath = outputPath
-    
-    
+
+
     # create opaque bottom box
     boxCoords = (0, 700, 400, 900)
     fillColor = (255, 255, 255, 128)
     opaqueBox_on_jpeg(imagePath, outputPath, boxCoords, fillColor)
-    
+
     # write text
 
     text = "Whitefish Montana Dog Park"
@@ -133,7 +149,7 @@ def main():
     text_color = (255, 255, 255)
     position = (10, 10)
     text_on_jpeg(imagePath, text, outputPath, font_path, font_size, text_color, position)
-    
+
     font_size = 20
     position = (10, 50)
     text = "www.whitefishdogpark.org. Instagram: @whitefishdogpark"
@@ -141,7 +157,11 @@ def main():
     font_size = 20
     text_color = (0, 0, 0)
     position = (10, 700)
+
+    logger.debug("Requesting weather station data")
     stationWeatherData = getWeather()
+    logger.info("Weather station data retrieved")
+
     stationTemp = str(stationWeatherData["temperature"])
     stationWindSpeed = str(stationWeatherData["windSpeed"])
     stationWindDir = str(stationWeatherData["windDirection"])
@@ -150,7 +170,8 @@ def main():
     stationFeelsLike = str(stationWeatherData["feelsLike"])
     text = "Temp: " + stationTemp + "F Wind: " + stationWindSpeed + "mph " + stationWindDir + "\nToday's Prec: " + stationPrecipToday + "in. Feels Like: " + stationFeelsLike +  "F\n" + picFormattedString
     text_on_jpeg(imagePath, text, outputPath, font_path, font_size, text_color, position)
-    
+    logger.debug("Image overlay processing finished")
+
     # Copy files to local web server
 
     if localWebConfig["enabled"]:
@@ -170,7 +191,7 @@ def main():
             check=True
         )
     else:
-        print("Local web publishing disabled")
+        logger.debug("Local web publishing disabled")
 
     # Copy files to AWS S3
 
@@ -187,6 +208,7 @@ def main():
             awsFileName,
             "images/currentImage.jpeg"
         ):
+            logger.debug("Uploading image: %s", objectName)
             s3.Bucket(s3Bucket).upload_file(
                 outputPath,
                 objectName,
@@ -195,14 +217,27 @@ def main():
                 }
             )
 
-            print(f"Uploaded: {s3Bucket}/{objectName}")
+            logger.info("Uploaded: %s/%s", s3Bucket, objectName)
     else:
-        print("AWS publishing disabled")
-    
+        logger.warning("AWS publishing disabled")
+
+
     subprocess.run(["rm", outputPath])
-    
-    
+
+    elapsedTime = time.monotonic() - startTime
+
+    logger.info(
+        "Execution completed in %.2f seconds",
+        elapsedTime
+    )
+
 
 if __name__ == "__main__":
-    main()
-
+    try:
+        main()
+    except Exception as error:
+        logger.error(
+            "Application execution failed: %s",
+            type(error).__name__
+        )
+        raise SystemExit(1) from None
