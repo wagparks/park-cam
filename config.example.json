@@ -18,6 +18,10 @@
     "telegram": {
         "enabled": false
     },
+    "locking": {
+        "enabled": true,
+        "lock_file": "runtime/park-cam.lock"
+    },
     "logging": {
         "level": "DEBUG"
     },

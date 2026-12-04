@@ -8,6 +8,7 @@ import logging
 import time
 from parkLogging import setupLogging
 from publishToAws import publishToAws
+from parkLock import applicationLock
 
 logger = logging.getLogger("parkCam.main")
 
@@ -101,6 +102,20 @@ def main():
             raise RuntimeError(
                 "Local web publishing is disabled in development"
             )
+
+    with applicationLock(config) as acquired:
+
+        if not acquired:
+            return
+
+        processWebcam(config, startTime)
+
+
+def processWebcam(config, startTime):
+
+    awsConfig = config["aws"]
+    localWebConfig = config["local_web"]
+
     now = datetime.now()
     picFormattedString = now.strftime("%b-%d-%Y %H:%M")
 

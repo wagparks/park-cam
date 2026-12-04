@@ -31,6 +31,7 @@ class TestApplicationFailure(unittest.TestCase):
 
         config = {
             "environment": "development",
+            "locking": {"enabled": False},
             "aws": {
                 "profile": "dogpark-dev",
                 "region": "us-east-2",
