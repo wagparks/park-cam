@@ -2,12 +2,12 @@ import json
 import subprocess
 from PIL import Image, ImageDraw, ImageFont
 from datetime import datetime
-import boto3
 from getWeather import getWeather
 from getSnapshot import getSnapshot
 import logging
 import time
 from parkLogging import setupLogging
+from publishToAws import publishToAws
 
 logger = logging.getLogger("parkCam.main")
 
@@ -232,33 +232,13 @@ def main():
     else:
         logger.debug("Local web publishing disabled")
 
-    # Copy files to AWS S3
+    # Publish images to AWS S3
 
-    if awsConfig["enabled"]:
-        session = boto3.Session(
-            profile_name=awsConfig["profile"],
-            region_name=awsConfig["region"]
-        )
-
-        s3 = session.resource("s3")
-        s3Bucket = awsConfig["bucket"]
-
-        for objectName in (
-            awsFileName,
-            "images/currentImage.jpeg"
-        ):
-            logger.debug("Uploading image: %s", objectName)
-            s3.Bucket(s3Bucket).upload_file(
-                outputPath,
-                objectName,
-                ExtraArgs={
-                    "ContentType": "image/jpeg"
-                }
-            )
-
-            logger.info("Uploaded: %s/%s", s3Bucket, objectName)
-    else:
-        logger.warning("AWS publishing disabled")
+    publishToAws(
+        outputPath,
+        awsFileName,
+        config
+    )
 
 
     subprocess.run(["rm", outputPath])

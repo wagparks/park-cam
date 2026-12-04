@@ -14,14 +14,14 @@ from getSnapshot import CameraCaptureError
 class TestApplicationFailure(unittest.TestCase):
 
     @patch("genImageToAws.setupLogging")
-    @patch("genImageToAws.boto3.Session")
+    @patch("genImageToAws.publishToAws")
     @patch("genImageToAws.getWeather")
     @patch("genImageToAws.getSnapshot")
     def test_failed_capture_prevents_upload(
         self,
         mockSnapshot,
         mockWeather,
-        mockAwsSession,
+        mockAwsPublish,
         mockLogging
     ):
 
@@ -82,7 +82,7 @@ class TestApplicationFailure(unittest.TestCase):
 
                 mockSnapshot.assert_called_once_with("east")
                 mockWeather.assert_not_called()
-                mockAwsSession.assert_not_called()
+                mockAwsPublish.assert_not_called()
 
             finally:
                 os.chdir(originalDirectory)

@@ -4,7 +4,12 @@
         "profile": "dogpark-dev",
         "region": "us-east-2",
         "bucket": "whitefish-dog-park-cam-dev",
-        "enabled": true
+        "enabled": true,
+        "connect_timeout": 5,
+        "read_timeout": 15,
+        "max_attempts": 3,
+        "retry_delay": 2,
+        "max_retry_delay": 10
     },
     "local_web": {
         "enabled": false,
@@ -25,5 +30,5 @@
         "max_fresh_age_minutes": 10,
         "max_cache_age_minutes": 60,
         "cache_file": "runtime/lastWeather.json"
-    }
+   }
 }
