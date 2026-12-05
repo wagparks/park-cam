@@ -1,0 +1,29 @@
+
+[
+    {
+        "name": "east",
+        "enabled": true,
+        "userid": "YOUR_CAMERA_USERNAME",
+        "password": "YOUR_CAMERA_PASSWORD",
+        "ipAddress": "192.0.2.10",
+        "awsUploadImageName": "images/currentImageEast.jpeg",
+        "image": {
+            "sourceWidth": 3840,
+            "sourceHeight": 2160,
+            "crop": [384, 216, 3456, 1944]
+        }
+    },
+    {
+        "name": "north",
+        "enabled": true,
+        "userid": "YOUR_CAMERA_USERNAME",
+        "password": "YOUR_CAMERA_PASSWORD",
+        "ipAddress": "192.0.2.11",
+        "awsUploadImageName": "images/currentImageNorth.jpeg",
+        "image": {
+            "sourceWidth": 3840,
+            "sourceHeight": 2160,
+            "crop": [384, 216, 3456, 1944]
+        }
+    }
+]

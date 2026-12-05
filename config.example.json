@@ -34,5 +34,23 @@
         "max_fresh_age_minutes": 10,
         "max_cache_age_minutes": 60,
         "cache_file": "runtime/lastWeather.json"
-   }
+   },
+   "camera_state": {
+        "file": "runtime/cameraState.json",
+        "legacy_file": "lastImage.txt"
+    },
+    "image_processing": {
+        "output_width": 1024,
+        "output_height": 768,
+        "jpeg_quality": 90,
+        "font_path": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "watermark": {
+            "enabled": true,
+            "title": "Whitefish Montana Dog Park",
+            "subtitle": "www.whitefishdogpark.org. Instagram: @whitefishdogpark"
+        },
+        "weather_overlay": {
+            "enabled": true
+        }
+    }
 }
