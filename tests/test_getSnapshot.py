@@ -34,6 +34,9 @@ class TestCameraCapture(unittest.TestCase):
             mock_open(read_data=json.dumps(cameraConfig))
         )
 
+        self.mockConfig = self.configPatch.start()
+        self.addCleanup(self.configPatch.stop)
+
     @patch("getSnapshot.requests.get")
     def test_empty_response(self, mockGet):
 
