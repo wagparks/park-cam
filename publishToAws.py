@@ -4,6 +4,7 @@ import logging
 import time
 
 from pathlib import Path
+from contextlib import closing
 
 import boto3
 
@@ -20,6 +21,17 @@ from botocore.exceptions import (
 )
 
 from PIL import Image
+
+from imageProcessor import (
+    validateOutputDimensions,
+    ImageConfigurationError
+)
+
+from cameraManager import (
+    validateCameraObjectName,
+    CameraConfigurationError,
+    CURRENT_IMAGE_OBJECT
+)
 
 
 logger = logging.getLogger("parkCam.aws")
@@ -66,24 +78,58 @@ class AwsPublishingError(RuntimeError):
         self.uploadedObjects = tuple(uploadedObjects)
 
 
+def getAwsConfiguration(config):
+
+    if not isinstance(config, dict):
+
+        raise AwsPublishingError(
+            "Invalid application configuration"
+        )
+
+    awsConfig = config.get("aws")
+
+    if not isinstance(awsConfig, dict):
+
+        raise AwsPublishingError(
+            "Invalid AWS configuration"
+        )
+
+    return awsConfig
+
+
+def isAwsPublishingEnabled(config):
+
+    awsConfig = getAwsConfiguration(config)
+
+    enabled = awsConfig.get("enabled")
+
+    if type(enabled) is not bool:
+
+        raise AwsPublishingError(
+            "Invalid AWS enabled setting"
+        )
+
+    return enabled
+
+
 def validateAwsConfig(config):
 
     awsConfig = DEFAULT_AWS_CONFIG.copy()
-    awsConfig.update(config["aws"])
+    awsConfig.update(getAwsConfiguration(config))
 
-    environment = config["environment"]
+    environment = config.get("environment")
 
     if environment not in ("development", "production"):
         raise AwsPublishingError("Invalid environment")
 
     if environment == "development":
 
-        if awsConfig["bucket"] != "whitefish-dog-park-cam-dev":
+        if awsConfig.get("bucket") != "whitefish-dog-park-cam-dev":
             raise AwsPublishingError(
                 "Invalid development AWS bucket"
             )
 
-        if awsConfig["profile"] != "dogpark-dev":
+        if awsConfig.get("profile") != "dogpark-dev":
             raise AwsPublishingError(
                 "Invalid development AWS profile"
             )
@@ -120,26 +166,47 @@ def validateAwsConfig(config):
     return awsConfig
 
 
-def readImage(imagePath):
+def validateJpegData(imageData, expectedSize=None):
+
+    if not isinstance(imageData, bytes):
+        raise AwsPublishingError(
+            "Image data must be bytes"
+        )
+
+    if not imageData:
+        raise AwsPublishingError(
+            "Image data is empty"
+        )
 
     try:
 
-        imageData = Path(imagePath).read_bytes()
+        with io.BytesIO(imageData) as imageBuffer:
 
-        if not imageData:
-            raise AwsPublishingError("Image file is empty")
+            with closing(Image.open(imageBuffer)) as image:
 
-        with Image.open(io.BytesIO(imageData)) as image:
+                if image.format != "JPEG":
+                    raise AwsPublishingError(
+                        "Image is not a JPEG"
+                    )
 
-            if image.format != "JPEG":
-                raise AwsPublishingError(
-                    "Image is not a JPEG"
-                )
+                if (
+                    expectedSize is not None
+                    and image.size != expectedSize
+                ):
+                    raise AwsPublishingError(
+                        f"Unexpected JPEG dimensions: "
+                        f"{image.width}x{image.height}; "
+                        f"expected "
+                        f"{expectedSize[0]}x{expectedSize[1]}"
+                    )
 
-            image.verify()
+                image.verify()
 
-        with Image.open(io.BytesIO(imageData)) as image:
-            image.load()
+        with io.BytesIO(imageData) as imageBuffer:
+
+            with closing(Image.open(imageBuffer)) as image:
+
+                image.load()
 
         logger.debug(
             "Validated JPEG image: %d bytes",
@@ -148,11 +215,31 @@ def readImage(imagePath):
 
         return imageData
 
-    except (OSError, ValueError, SyntaxError) as error:
+    except (
+        OSError,
+        ValueError,
+        SyntaxError,
+        Image.DecompressionBombError
+    ) as error:
 
         raise AwsPublishingError(
             f"Image validation failed: {type(error).__name__}"
         ) from None
+
+
+def readImage(imagePath):
+
+    try:
+
+        imageData = Path(imagePath).read_bytes()
+
+    except (OSError, ValueError, TypeError) as error:
+
+        raise AwsPublishingError(
+            f"Image file read failed: {type(error).__name__}"
+        ) from None
+
+    return validateJpegData(imageData)
 
 
 def createS3Client(config):
@@ -306,7 +393,7 @@ def uploadImage(client, imageData, objectName, config):
 
 def publishToAws(imagePath, cameraObjectName, config):
 
-    if not config["aws"]["enabled"]:
+    if not isAwsPublishingEnabled(config):
 
         logger.warning("AWS publishing disabled")
         return ()
@@ -321,9 +408,84 @@ def publishToAws(imagePath, cameraObjectName, config):
             "Invalid camera AWS object name"
         )
 
-    startTime = time.monotonic()
-
     imageData = readImage(imagePath)
+
+    return _publishValidatedImage(
+        imageData,
+        cameraObjectName,
+        awsConfig
+    )
+
+
+def publishImageToAws(imageData, camera, config):
+
+    if not isAwsPublishingEnabled(config):
+
+        logger.warning("AWS publishing disabled")
+        return ()
+
+    awsConfig = validateAwsConfig(config)
+
+    if not isinstance(camera, dict):
+        raise AwsPublishingError(
+            "Invalid camera configuration"
+        )
+
+    cameraEnabled = camera.get("enabled", True)
+
+    if type(cameraEnabled) is not bool:
+        raise AwsPublishingError(
+            "Invalid camera enabled setting"
+        )
+
+    if not cameraEnabled:
+        raise AwsPublishingError(
+            "Cannot publish image for disabled camera"
+        )
+
+    cameraObjectName = camera.get("awsUploadImageName")
+
+    try:
+
+        validateCameraObjectName(cameraObjectName)
+
+    except CameraConfigurationError:
+
+        raise AwsPublishingError(
+            "Invalid camera AWS object name"
+        ) from None
+
+    try:
+
+        expectedSize = validateOutputDimensions(
+            config.get("image_processing", {})
+        )
+
+    except ImageConfigurationError as error:
+
+        raise AwsPublishingError(
+            str(error)
+        ) from None
+
+    imageData = validateJpegData(
+        imageData,
+        expectedSize=expectedSize
+    )
+
+    return _publishValidatedImage(
+        imageData,
+        cameraObjectName,
+        awsConfig
+    )
+
+
+def _publishValidatedImage(
+    imageData,
+    cameraObjectName,
+    awsConfig
+):
+
+    startTime = time.monotonic()
 
     client = createS3Client(awsConfig)
 
@@ -333,7 +495,7 @@ def publishToAws(imagePath, cameraObjectName, config):
 
         for objectName in (
             cameraObjectName,
-            "images/currentImage.jpeg"
+            CURRENT_IMAGE_OBJECT
         ):
 
             uploadImage(
@@ -369,7 +531,16 @@ def publishToAws(imagePath, cameraObjectName, config):
 
     finally:
 
-        client.close()
+        try:
+
+            client.close()
+
+        except Exception as error:
+
+            logger.warning(
+                "AWS client cleanup failed: %s",
+                type(error).__name__
+            )
 
     logger.info(
         "AWS publishing completed: %d images in %.2f seconds",

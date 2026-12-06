@@ -74,6 +74,37 @@ def mergeImageConfiguration(defaults, overrides):
     return result
 
 
+def validateOutputDimensions(imageConfig):
+
+    if not isinstance(imageConfig, dict):
+
+        raise ImageConfigurationError(
+            "Invalid image processing configuration"
+        )
+
+    dimensions = []
+
+    for field in (
+        "output_width",
+        "output_height"
+    ):
+
+        value = imageConfig.get(
+            field,
+            DEFAULT_IMAGE_PROCESSING_CONFIG[field]
+        )
+
+        if type(value) is not int or not 1 <= value <= 4096:
+
+            raise ImageConfigurationError(
+                f"Invalid image dimension: {field}"
+            )
+
+        dimensions.append(value)
+
+    return tuple(dimensions)
+
+
 def validateImageProcessingConfig(config):
 
     imageConfig = mergeImageConfiguration(
@@ -81,18 +112,7 @@ def validateImageProcessingConfig(config):
         config.get("image_processing", {})
     )
 
-    for field in (
-        "output_width",
-        "output_height"
-    ):
-
-        value = imageConfig[field]
-
-        if type(value) is not int or not 1 <= value <= 4096:
-
-            raise ImageConfigurationError(
-                f"Invalid image dimension: {field}"
-            )
+    validateOutputDimensions(imageConfig)
 
     quality = imageConfig["jpeg_quality"]
 
