@@ -1,10 +1,8 @@
-
-import json
 import tempfile
 import unittest
 
 from pathlib import Path
-from unittest.mock import patch, mock_open
+from unittest.mock import patch
 
 import genImageToAws
 
@@ -22,7 +20,7 @@ class TestLockIntegration(unittest.TestCase):
         self.addCleanup(self.tempDirectory.cleanup)
 
         self.lockPath = (
-            Path(self.tempDirectory.name)
+            Path(self.tempDirectory.name).resolve()
             / "park-cam.lock"
         )
 
@@ -34,9 +32,6 @@ class TestLockIntegration(unittest.TestCase):
                 "bucket": "whitefish-dog-park-cam-dev",
                 "enabled": True
             },
-            "local_web": {
-                "enabled": False
-            },
             "logging": {
                 "level": "DEBUG"
             },
@@ -46,18 +41,16 @@ class TestLockIntegration(unittest.TestCase):
             }
         }
 
-
     def runApplication(self):
 
         with patch(
-            "genImageToAws.open",
-            mock_open(read_data=json.dumps(self.config))
+            "genImageToAws.loadValidatedApplicationConfig",
+            return_value=self.config
         ):
 
             with patch("genImageToAws.setupLogging"):
 
                 genImageToAws.main()
-
 
     def test_available_lock_allows_processing(self):
 
@@ -67,8 +60,9 @@ class TestLockIntegration(unittest.TestCase):
 
             self.runApplication()
 
-            mockProcess.assert_called_once()
-
+            mockProcess.assert_called_once_with(
+                self.config
+            )
 
     def test_occupied_lock_prevents_processing(self):
 
@@ -83,7 +77,6 @@ class TestLockIntegration(unittest.TestCase):
                 self.runApplication()
 
                 mockProcess.assert_not_called()
-
 
     def test_processing_exception_releases_lock(self):
 
@@ -101,7 +94,6 @@ class TestLockIntegration(unittest.TestCase):
         with applicationLock(self.config) as acquired:
 
             self.assertTrue(acquired)
-
 
     def test_lock_error_prevents_processing(self):
 
@@ -124,10 +116,11 @@ class TestLockIntegration(unittest.TestCase):
 
                 mockProcess.assert_not_called()
 
-
     def test_lock_held_during_processing(self):
 
-        def simulatedProcessing(config, startTime):
+        def simulatedProcessing(config):
+
+            self.assertEqual(config, self.config)
 
             with applicationLock(config) as acquired:
 
@@ -140,7 +133,9 @@ class TestLockIntegration(unittest.TestCase):
 
             self.runApplication()
 
-            mockProcess.assert_called_once()
+            mockProcess.assert_called_once_with(
+                self.config
+            )
 
         with applicationLock(self.config) as acquired:
 
