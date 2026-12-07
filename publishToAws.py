@@ -3,7 +3,6 @@ import io
 import logging
 import time
 
-from pathlib import Path
 from contextlib import closing
 
 import boto3
@@ -227,21 +226,6 @@ def validateJpegData(imageData, expectedSize=None):
         ) from None
 
 
-def readImage(imagePath):
-
-    try:
-
-        imageData = Path(imagePath).read_bytes()
-
-    except (OSError, ValueError, TypeError) as error:
-
-        raise AwsPublishingError(
-            f"Image file read failed: {type(error).__name__}"
-        ) from None
-
-    return validateJpegData(imageData)
-
-
 def createS3Client(config):
 
     sdkConfig = Config(
@@ -389,32 +373,6 @@ def uploadImage(client, imageData, objectName, config):
                 retryDelay * 2,
                 config["max_retry_delay"]
             )
-
-
-def publishToAws(imagePath, cameraObjectName, config):
-
-    if not isAwsPublishingEnabled(config):
-
-        logger.warning("AWS publishing disabled")
-        return ()
-
-    awsConfig = validateAwsConfig(config)
-
-    if cameraObjectName not in (
-        "images/currentImageEast.jpeg",
-        "images/currentImageNorth.jpeg"
-    ):
-        raise AwsPublishingError(
-            "Invalid camera AWS object name"
-        )
-
-    imageData = readImage(imagePath)
-
-    return _publishValidatedImage(
-        imageData,
-        cameraObjectName,
-        awsConfig
-    )
 
 
 def publishImageToAws(imageData, camera, config):

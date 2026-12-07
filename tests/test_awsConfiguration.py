@@ -4,7 +4,6 @@ from copy import deepcopy
 from unittest.mock import patch
 
 from publishToAws import (
-    publishToAws,
     publishImageToAws,
     AwsPublishingError
 )
@@ -36,14 +35,6 @@ class TestAwsConfiguration(unittest.TestCase):
                 "images/currentImageEast.jpeg"
         }
 
-    def publishLegacy(self, config):
-
-        return publishToAws(
-            "nonexistent.jpeg",
-            self.camera["awsUploadImageName"],
-            config
-        )
-
     def publishGeneric(self, config):
 
         return publishImageToAws(
@@ -52,38 +43,21 @@ class TestAwsConfiguration(unittest.TestCase):
             config
         )
 
-    def assertRejectedByBothInterfaces(self, config):
+    def assertRejected(self, config):
 
-        for publish in (
-            self.publishLegacy,
-            self.publishGeneric
-        ):
+        with patch(
+            "publishToAws.boto3.Session"
+        ) as mockSession:
 
-            with self.subTest(
-                interface=publish.__name__
-            ):
+            with patch(
+                "publishToAws.validateJpegData"
+            ) as mockValidate:
 
-                with patch(
-                    "publishToAws.boto3.Session"
-                ) as mockSession:
+                with self.assertRaises(AwsPublishingError):
+                    self.publishGeneric(config)
 
-                    with patch(
-                        "publishToAws.readImage"
-                    ) as mockRead:
-
-                        with patch(
-                            "publishToAws.validateJpegData"
-                        ) as mockValidate:
-
-                            with self.assertRaises(
-                                AwsPublishingError
-                            ):
-
-                                publish(config)
-
-                            mockSession.assert_not_called()
-                            mockRead.assert_not_called()
-                            mockValidate.assert_not_called()
+                mockSession.assert_not_called()
+                mockValidate.assert_not_called()
 
     def test_invalid_application_configuration(self):
 
@@ -93,13 +67,13 @@ class TestAwsConfiguration(unittest.TestCase):
 
             with self.subTest(value=value):
 
-                self.assertRejectedByBothInterfaces(
+                self.assertRejected(
                     value
                 )
 
     def test_missing_aws_configuration(self):
 
-        self.assertRejectedByBothInterfaces({})
+        self.assertRejected({})
 
     def test_invalid_aws_configuration(self):
 
@@ -109,13 +83,13 @@ class TestAwsConfiguration(unittest.TestCase):
 
             with self.subTest(value=value):
 
-                self.assertRejectedByBothInterfaces(
+                self.assertRejected(
                     {"aws": value}
                 )
 
     def test_empty_aws_configuration(self):
 
-        self.assertRejectedByBothInterfaces(
+        self.assertRejected(
             {"aws": {}}
         )
 
@@ -123,7 +97,7 @@ class TestAwsConfiguration(unittest.TestCase):
 
         del self.config["aws"]["enabled"]
 
-        self.assertRejectedByBothInterfaces(
+        self.assertRejected(
             self.config
         )
 
@@ -138,7 +112,7 @@ class TestAwsConfiguration(unittest.TestCase):
                 config = deepcopy(self.config)
                 config["aws"]["enabled"] = value
 
-                self.assertRejectedByBothInterfaces(
+                self.assertRejected(
                     config
                 )
 
@@ -146,7 +120,7 @@ class TestAwsConfiguration(unittest.TestCase):
 
         del self.config["aws"]["profile"]
 
-        self.assertRejectedByBothInterfaces(
+        self.assertRejected(
             self.config
         )
 
@@ -154,7 +128,7 @@ class TestAwsConfiguration(unittest.TestCase):
 
         del self.config["aws"]["bucket"]
 
-        self.assertRejectedByBothInterfaces(
+        self.assertRejected(
             self.config
         )
 
@@ -162,7 +136,7 @@ class TestAwsConfiguration(unittest.TestCase):
 
         del self.config["aws"]["region"]
 
-        self.assertRejectedByBothInterfaces(
+        self.assertRejected(
             self.config
         )
 
@@ -170,7 +144,7 @@ class TestAwsConfiguration(unittest.TestCase):
 
         del self.config["environment"]
 
-        self.assertRejectedByBothInterfaces(
+        self.assertRejected(
             self.config
         )
 
@@ -182,34 +156,21 @@ class TestAwsConfiguration(unittest.TestCase):
             }
         }
 
-        for publish in (
-            self.publishLegacy,
-            self.publishGeneric
-        ):
+        with patch(
+            "publishToAws.boto3.Session"
+        ) as mockSession:
 
-            with self.subTest(
-                interface=publish.__name__
-            ):
+            with patch(
+                "publishToAws.validateJpegData"
+            ) as mockValidate:
 
-                with patch(
-                    "publishToAws.boto3.Session"
-                ) as mockSession:
+                self.assertEqual(
+                    self.publishGeneric(config),
+                    ()
+                )
 
-                    with patch(
-                        "publishToAws.readImage"
-                    ) as mockRead:
-
-                        with patch(
-                            "publishToAws.validateJpegData"
-                        ) as mockValidate:
-
-                            self.assertEqual(
-                                publish(config), ()
-                            )
-
-                            mockSession.assert_not_called()
-                            mockRead.assert_not_called()
-                            mockValidate.assert_not_called()
+                mockSession.assert_not_called()
+                mockValidate.assert_not_called()
 
     def test_development_rejects_production_bucket(self):
 
@@ -217,7 +178,7 @@ class TestAwsConfiguration(unittest.TestCase):
             "whitefish-dog-park-cam"
         )
 
-        self.assertRejectedByBothInterfaces(
+        self.assertRejected(
             self.config
         )
 
@@ -225,7 +186,7 @@ class TestAwsConfiguration(unittest.TestCase):
 
         self.config["aws"]["profile"] = "default"
 
-        self.assertRejectedByBothInterfaces(
+        self.assertRejected(
             self.config
         )
 

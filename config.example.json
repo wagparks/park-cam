@@ -11,10 +11,6 @@
         "retry_delay": 2,
         "max_retry_delay": 10
     },
-    "local_web": {
-        "enabled": false,
-        "directory": "/var/www/html/dev"
-    },
     "telegram": {
         "enabled": false
     },
@@ -34,8 +30,8 @@
         "max_fresh_age_minutes": 10,
         "max_cache_age_minutes": 60,
         "cache_file": "runtime/lastWeather.json"
-   },
-   "camera_state": {
+    },
+    "camera_state": {
         "file": "runtime/cameraState.json",
         "legacy_file": "lastImage.txt"
     },

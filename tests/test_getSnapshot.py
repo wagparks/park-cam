@@ -1,158 +1,12 @@
 
 import unittest
-import json
-import tempfile
 import requests
 
 from io import BytesIO
-from pathlib import Path
-from unittest.mock import Mock, patch, mock_open
+from unittest.mock import Mock, patch
 from PIL import Image
 from cameraManager import validateCameraConfig
-from getSnapshot import captureCameraImage, CameraCaptureError, getSnapshot
-
-
-class TestCameraCapture(unittest.TestCase):
-
-    def setUp(self):
-
-        self.sleepPatch = patch("getSnapshot.time.sleep")
-        self.mockSleep = self.sleepPatch.start()
-        self.addCleanup(self.sleepPatch.stop)
-
-        cameraConfig = [
-            {
-                "name": "east",
-                "ipAddress": "192.0.2.1",
-                "userid": "test-user",
-                "password": "test-password"
-            }
-        ]
-
-        self.configPatch = patch(
-            "getSnapshot.open",
-            mock_open(read_data=json.dumps(cameraConfig))
-        )
-
-        self.mockConfig = self.configPatch.start()
-        self.addCleanup(self.configPatch.stop)
-
-    @patch("getSnapshot.requests.get")
-    def test_empty_response(self, mockGet):
-
-        response = Mock()
-        response.status_code = 200
-        response.content = b""
-
-        mockGet.return_value.__enter__.return_value = response
-
-        with self.assertRaises(CameraCaptureError):
-            getSnapshot("east")
-
-        self.assertEqual(mockGet.call_count, 3)
-        self.assertEqual(self.mockSleep.call_count, 2)
-
-    @patch("getSnapshot.requests.get")
-    def test_invalid_jpeg(self, mockGet):
-
-        response = Mock()
-        response.status_code = 200
-        response.content = b"Not a JPEG image"
-
-        mockGet.return_value.__enter__.return_value = response
-
-        with self.assertRaises(CameraCaptureError):
-            getSnapshot("east")
-
-        self.assertEqual(mockGet.call_count, 3)
-        self.assertEqual(self.mockSleep.call_count, 2)
-
-    @patch("getSnapshot.requests.get")
-    def test_network_timeout(self, mockGet):
-
-        mockGet.side_effect = requests.exceptions.ReadTimeout
-
-        with self.assertRaises(CameraCaptureError):
-            getSnapshot("east")
-
-        self.assertEqual(mockGet.call_count, 3)
-        self.assertEqual(self.mockSleep.call_count, 2)
-
-    @patch("getSnapshot.requests.get")
-    def test_http_error(self, mockGet):
-
-        response = Mock()
-        response.status_code = 503
-        response.content = b""
-
-        mockGet.return_value.__enter__.return_value = response
-
-        with self.assertRaises(CameraCaptureError):
-            getSnapshot("east")
-
-        self.assertEqual(mockGet.call_count, 3)
-        self.assertEqual(self.mockSleep.call_count, 2)
-
-    @patch("getSnapshot.requests.get")
-    def test_unknown_camera(self, mockGet):
-
-        with self.assertRaises(CameraCaptureError):
-            getSnapshot("nonexistent-camera")
-
-        mockGet.assert_not_called()
-        self.mockSleep.assert_not_called()
-
-    @patch("getSnapshot.requests.get")
-    def test_successful_retry(self, mockGet):
-
-        # Generate a valid JPEG in memory.
-        imageBuffer = BytesIO()
-
-        with Image.new("RGB", (3840, 2160), "green") as image:
-            image.save(imageBuffer, format="JPEG")
-
-        # Simulate an empty first response.
-        failedResponse = Mock()
-        failedResponse.status_code = 200
-        failedResponse.content = b""
-
-        # Simulate a successful second response.
-        successfulResponse = Mock()
-        successfulResponse.status_code = 200
-        successfulResponse.content = imageBuffer.getvalue()
-
-        mockGet.return_value.__enter__.side_effect = [
-            failedResponse,
-            successfulResponse
-        ]
-
-        with tempfile.TemporaryDirectory() as tempDirectory:
-
-            outputFile = Path(tempDirectory) / "camImage.jpg"
-
-            originalSave = Image.Image.save
-
-            def redirectSave(image, filename, *args, **kwargs):
-                return originalSave(
-                    image,
-                    outputFile,
-                    *args,
-                    **kwargs
-                )
-
-            with patch.object(Image.Image, "save", redirectSave):
-                result = getSnapshot("east")
-
-            self.assertEqual(result, "camImage.jpg")
-            self.assertTrue(outputFile.exists())
-
-            with Image.open(outputFile) as image:
-                self.assertEqual(image.size, (1024, 768))
-                self.assertEqual(image.format, "JPEG")
-                image.load()
-
-        self.assertEqual(mockGet.call_count, 2)
-        self.assertEqual(self.mockSleep.call_count, 1)
+from getSnapshot import captureCameraImage, CameraCaptureError
 
 
 class TestCaptureCameraImage(unittest.TestCase):
@@ -273,6 +127,7 @@ class TestCaptureCameraImage(unittest.TestCase):
             captureCameraImage(self.camera)
 
         self.assertEqual(self.mockGet.call_count, 3)
+        self.assertEqual(self.mockSleep.call_count, 2)
 
     def test_corrupt_jpeg_rejected(self):
 
@@ -311,6 +166,7 @@ class TestCaptureCameraImage(unittest.TestCase):
             captureCameraImage(self.camera)
 
         self.assertEqual(self.mockGet.call_count, 3)
+        self.assertEqual(self.mockSleep.call_count, 2)
 
     def test_network_timeout_retries(self):
 
@@ -381,6 +237,113 @@ class TestCaptureCameraImage(unittest.TestCase):
             mockSave.assert_not_called()
 
         self.assertEqual(result, self.jpegData)
+
+
+    def test_image_closed_after_successful_capture(self):
+
+        self.mockGet.return_value = (
+            self.createResponse(self.jpegData)
+        )
+
+        originalOpen = Image.open
+        openedImages = []
+
+        def trackImage(*args, **kwargs):
+            image = originalOpen(*args, **kwargs)
+            openedImages.append(image)
+            return image
+
+        with patch(
+            "getSnapshot.Image.open",
+            side_effect=trackImage
+        ):
+            result = captureCameraImage(self.camera)
+
+        self.assertEqual(result, self.jpegData)
+        self.assertEqual(len(openedImages), 1)
+
+        with self.assertRaises(ValueError):
+            openedImages[0].getpixel((0, 0))
+
+    def test_images_closed_after_resolution_failure(self):
+
+        self.camera["image"]["sourceWidth"] = 3840
+        self.camera["image"]["sourceHeight"] = 2160
+
+        self.mockGet.return_value = (
+            self.createResponse(self.jpegData)
+        )
+
+        originalOpen = Image.open
+        openedImages = []
+
+        def trackImage(*args, **kwargs):
+            image = originalOpen(*args, **kwargs)
+            openedImages.append(image)
+            return image
+
+        with patch(
+            "getSnapshot.Image.open",
+            side_effect=trackImage
+        ):
+            with self.assertRaises(CameraCaptureError):
+                captureCameraImage(self.camera)
+
+        self.assertEqual(len(openedImages), 3)
+
+        for image in openedImages:
+            with self.assertRaises(ValueError):
+                image.getpixel((0, 0))
+
+    def test_buffer_closed_after_successful_capture(self):
+
+        self.mockGet.return_value = (
+            self.createResponse(self.jpegData)
+        )
+
+        buffers = []
+
+        def trackBuffer(*args, **kwargs):
+            buffer = BytesIO(*args, **kwargs)
+            buffers.append(buffer)
+            return buffer
+
+        with patch(
+            "getSnapshot.BytesIO",
+            side_effect=trackBuffer
+        ):
+            result = captureCameraImage(self.camera)
+
+        self.assertEqual(result, self.jpegData)
+        self.assertEqual(len(buffers), 1)
+        self.assertTrue(buffers[0].closed)
+
+    def test_buffers_closed_after_corrupt_jpeg(self):
+
+        self.mockGet.return_value = (
+            self.createResponse(
+                bytes.fromhex("FFD8FF") + b"corrupt image"
+            )
+        )
+
+        buffers = []
+
+        def trackBuffer(*args, **kwargs):
+            buffer = BytesIO(*args, **kwargs)
+            buffers.append(buffer)
+            return buffer
+
+        with patch(
+            "getSnapshot.BytesIO",
+            side_effect=trackBuffer
+        ):
+            with self.assertRaises(CameraCaptureError):
+                captureCameraImage(self.camera)
+
+        self.assertEqual(len(buffers), 3)
+
+        for buffer in buffers:
+            self.assertTrue(buffer.closed)
 
 
 if __name__ == "__main__":

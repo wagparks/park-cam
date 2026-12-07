@@ -9,7 +9,8 @@ from PIL import Image
 from botocore.exceptions import (
     ReadTimeoutError,
     EndpointConnectionError,
-    ClientError
+    ClientError,
+    NoCredentialsError
 )
 
 from publishToAws import (
@@ -189,11 +190,30 @@ class TestGenericAwsPublishing(unittest.TestCase):
 
     def test_no_intermediate_file_read(self):
 
-        with patch("publishToAws.readImage") as mockRead:
+        with patch(
+            "pathlib.Path.read_bytes",
+            side_effect=AssertionError(
+                "Unexpected filesystem read"
+            )
+        ) as mockRead:
 
-            self.publish()
+            with patch(
+                "builtins.open",
+                side_effect=AssertionError(
+                    "Unexpected file open"
+                )
+            ) as mockOpen:
 
-            mockRead.assert_not_called()
+                self.assertEqual(
+                    self.publish(),
+                    (
+                        self.camera["awsUploadImageName"],
+                        self.currentObject
+                    )
+                )
+
+                mockRead.assert_not_called()
+                mockOpen.assert_not_called()
 
     def test_missing_object_name(self):
 
@@ -771,6 +791,14 @@ class TestGenericAwsPublishing(unittest.TestCase):
                 self.camera["awsUploadImageName"]
             )
 
+        self.assertEqual(
+            self.mockSleep.call_args_list,
+            [call(2), call(4)]
+        )
+
+        self.client.close.assert_called_once()
+
+
     def test_partial_upload_failure(self):
 
         self.client.put_object.side_effect = [
@@ -794,6 +822,30 @@ class TestGenericAwsPublishing(unittest.TestCase):
         self.assertEqual(
             self.client.put_object.call_count, 4
         )
+
+        uploadedKeys = [
+            upload.kwargs["Key"]
+            for upload in
+            self.client.put_object.call_args_list
+        ]
+
+        self.assertEqual(
+            uploadedKeys,
+            [
+                self.camera["awsUploadImageName"],
+                self.currentObject,
+                self.currentObject,
+                self.currentObject
+            ]
+        )
+
+        self.assertEqual(
+            self.mockSleep.call_args_list,
+            [call(2), call(4)]
+        )
+
+        self.client.close.assert_called_once()
+
 
     def test_access_denied_not_retried(self):
 
@@ -1088,6 +1140,111 @@ class TestGenericAwsPublishing(unittest.TestCase):
             methods,
             ["put_object", "put_object", "close"]
         )
+
+
+    def test_aws_sdk_configuration(self):
+
+        self.publish()
+
+        self.mockSession.assert_called_once_with(
+            profile_name="dogpark-dev",
+            region_name="us-east-2"
+        )
+
+        sdkConfig = (
+            self.mockSession.return_value.client
+            .call_args.kwargs["config"]
+        )
+
+        self.assertEqual(sdkConfig.connect_timeout, 5)
+        self.assertEqual(sdkConfig.read_timeout, 15)
+
+        self.assertEqual(
+            sdkConfig.retries["total_max_attempts"],
+            1
+        )
+
+        self.assertEqual(
+            sdkConfig.retries["mode"],
+            "standard"
+        )
+
+    def test_invalid_credentials_not_retried(self):
+
+        self.client.put_object.side_effect = (
+            self.createAwsError(
+                "InvalidAccessKeyId", 403
+            )
+        )
+
+        with self.assertRaises(AwsPublishingError) as context:
+            self.publish()
+
+        self.assertEqual(
+            context.exception.uploadedObjects, ()
+        )
+
+        self.client.put_object.assert_called_once()
+        self.mockSleep.assert_not_called()
+        self.client.close.assert_called_once()
+
+    def test_missing_credentials_not_retried(self):
+
+        self.client.put_object.side_effect = (
+            NoCredentialsError()
+        )
+
+        with self.assertRaises(AwsPublishingError) as context:
+            self.publish()
+
+        self.assertEqual(
+            context.exception.uploadedObjects, ()
+        )
+
+        self.client.put_object.assert_called_once()
+        self.mockSleep.assert_not_called()
+        self.client.close.assert_called_once()
+
+    def test_client_initialization_failure(self):
+
+        self.mockSession.side_effect = (
+            NoCredentialsError()
+        )
+
+        with self.assertRaises(AwsPublishingError) as context:
+            self.publish()
+
+        self.assertEqual(
+            context.exception.uploadedObjects, ()
+        )
+
+        self.mockSession.assert_called_once()
+        self.client.put_object.assert_not_called()
+        self.mockSleep.assert_not_called()
+        self.client.close.assert_not_called()
+
+    def test_retry_aws_internal_error(self):
+
+        self.client.put_object.side_effect = [
+            self.createAwsError("InternalError", 500),
+            {},
+            {}
+        ]
+
+        self.assertEqual(
+            self.publish(),
+            (
+                self.camera["awsUploadImageName"],
+                self.currentObject
+            )
+        )
+
+        self.assertEqual(
+            self.client.put_object.call_count, 3
+        )
+
+        self.mockSleep.assert_called_once_with(2)
+        self.client.close.assert_called_once()
 
 
 if __name__ == "__main__":
