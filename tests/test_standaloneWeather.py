@@ -39,6 +39,20 @@ class TestStandaloneWeather(unittest.TestCase):
             self.baseDirectory
         )
 
+        self.startPatch(
+            "applicationConfig.BASE_DIRECTORY",
+            self.baseDirectory
+        )
+
+        self.startPatch(
+            "cameraState.BASE_DIRECTORY",
+            self.baseDirectory
+        )
+
+        self.mockCleanup = self.startPatch(
+            "getWeather.cleanupOrphanedWeatherCacheFiles"
+        )
+
         self.mockOpen = self.startPatch(
             "getWeather.open",
             mock_open()
@@ -133,6 +147,100 @@ class TestStandaloneWeather(unittest.TestCase):
 
         self.mockLock.assert_not_called()
         self.mockWeather.assert_not_called()
+
+
+    def test_cache_and_lock_collision(self):
+        from applicationConfig import ApplicationConfigurationError
+
+        self.config["weather"]["cache_file"] = (
+            "runtime/park-cam.lock"
+        )
+
+        with self.assertRaises(ApplicationConfigurationError):
+            self.runWeather()
+
+        self.mockLock.assert_not_called()
+        self.mockLogging.assert_not_called()
+        self.mockCleanup.assert_not_called()
+        self.mockWeather.assert_not_called()
+
+    def test_cache_and_state_collision(self):
+        from applicationConfig import ApplicationConfigurationError
+
+        self.config["weather"]["cache_file"] = (
+            "runtime/cameraState.json"
+        )
+
+        with self.assertRaises(ApplicationConfigurationError):
+            self.runWeather()
+
+        self.mockLock.assert_not_called()
+        self.mockWeather.assert_not_called()
+
+    def test_cache_and_credentials_collision(self):
+        from applicationConfig import ApplicationConfigurationError
+
+        self.config["weather"]["cache_file"] = (
+            ".weatherStationData.json"
+        )
+
+        with self.assertRaises(ApplicationConfigurationError):
+            self.runWeather()
+
+        self.mockLogging.assert_not_called()
+        self.mockWeather.assert_not_called()
+
+    def test_cleanup_uses_normalized_weather_config(self):
+        self.runWeather()
+
+        config = self.mockWeather.call_args.args[0]
+
+        self.mockCleanup.assert_called_once_with(
+            config["weather"]
+        )
+
+    def test_no_cleanup_or_logging_when_lock_unavailable(self):
+        self.acquired = False
+
+        self.runWeather()
+
+        self.mockCleanup.assert_not_called()
+        self.mockLogging.assert_not_called()
+        self.mockWeather.assert_not_called()
+
+    def test_execution_order(self):
+        events = []
+
+        @contextmanager
+        def trackedLock(config):
+            events.append("lock")
+            try:
+                yield True
+            finally:
+                events.append("unlock")
+
+        self.mockLock.side_effect = trackedLock
+
+        self.mockLogging.side_effect = (
+            lambda config: events.append("logging")
+        )
+
+        self.mockCleanup.side_effect = (
+            lambda config: events.append("cleanup")
+        )
+
+        def trackedWeather(config):
+            events.append("weather")
+            return unavailableWeather()
+
+        self.mockWeather.side_effect = trackedWeather
+
+        self.runWeather()
+
+        self.assertEqual(
+            events,
+            ["lock", "logging", "cleanup", "weather", "unlock"]
+        )
 
 
 if __name__ == "__main__":

@@ -624,8 +624,9 @@ def degrees2cardinal(degrees):
 
 
 def runStandaloneWeather():
-    """Retrieve weather while respecting the application lock."""
+    """Retrieve weather with validated paths and application locking."""
 
+    from applicationConfig import validateRuntimePaths
     from parkLogging import setupLogging
     from parkLock import applicationLock, validateLockConfig
 
@@ -635,9 +636,6 @@ def runStandaloneWeather():
     ) as configFile:
         config = json.load(configFile)
 
-    setupLogging(config)
-
-    weatherConfig = validateWeatherConfig(config)
     lockConfig = validateLockConfig(config)
 
     if not lockConfig["enabled"]:
@@ -645,14 +643,7 @@ def runStandaloneWeather():
             "Standalone weather execution requires locking"
         )
 
-    cachePath = Path(weatherConfig["cache_file"])
-
-    if not cachePath.is_absolute():
-        cachePath = BASE_DIRECTORY / cachePath
-
-    weatherConfig["cache_file"] = str(cachePath.resolve())
-
-    config["weather"] = weatherConfig
+    config = validateRuntimePaths(config)
 
     with applicationLock(config) as acquired:
 
@@ -661,6 +652,12 @@ def runStandaloneWeather():
                 "Standalone weather retrieval skipped"
             )
             return
+
+        setupLogging(config)
+
+        cleanupOrphanedWeatherCacheFiles(
+            config["weather"]
+        )
 
         weatherReport = getWeather(config)
 
