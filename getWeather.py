@@ -13,6 +13,8 @@ import requests
 
 logger = logging.getLogger("parkCam.weather")
 
+BASE_DIRECTORY = Path(__file__).resolve().parent
+
 DEFAULT_WEATHER_CONFIG = {
     "enabled": True,
     "connect_timeout": 5,
@@ -36,13 +38,76 @@ class WeatherDataError(RuntimeError):
     pass
 
 
+def validateWeatherConfig(config):
+    """Validate and return merged weather configuration."""
+
+    if not isinstance(config, dict):
+        raise WeatherDataError(
+            "Invalid application configuration"
+        )
+
+    configuredWeather = config.get("weather", {})
+
+    if not isinstance(configuredWeather, dict):
+        raise WeatherDataError(
+            "Invalid weather configuration"
+        )
+
+    weatherConfig = DEFAULT_WEATHER_CONFIG.copy()
+    weatherConfig.update(configuredWeather)
+
+    if type(weatherConfig["enabled"]) is not bool:
+        raise WeatherDataError(
+            "Invalid weather enabled setting"
+        )
+
+    positiveFields = (
+        "connect_timeout",
+        "read_timeout",
+        "max_attempts",
+        "max_fresh_age_minutes",
+        "max_cache_age_minutes"
+    )
+
+    for field in positiveFields:
+        value = weatherConfig[field]
+
+        if type(value) is not int or value <= 0:
+            raise WeatherDataError(
+                f"Invalid weather configuration: {field}"
+            )
+
+    retryDelay = weatherConfig["retry_delay"]
+
+    if type(retryDelay) is not int or retryDelay < 0:
+        raise WeatherDataError(
+            "Invalid weather retry delay"
+        )
+
+    if (
+        weatherConfig["max_cache_age_minutes"]
+        < weatherConfig["max_fresh_age_minutes"]
+    ):
+        raise WeatherDataError(
+            "Weather cache age limit is less than fresh age limit"
+        )
+
+    cacheFile = weatherConfig["cache_file"]
+
+    if not isinstance(cacheFile, str) or not cacheFile.strip():
+        raise WeatherDataError(
+            "Invalid weather cache file path"
+        )
+
+    return weatherConfig
+
+
 def getWeather(config=None):
     """Retrieve weather or fall back to cached observations."""
 
     try:
-        weatherConfig = DEFAULT_WEATHER_CONFIG.copy()
-        weatherConfig.update(
-            (config or {}).get("weather", {})
+        weatherConfig = validateWeatherConfig(
+            {} if config is None else config
         )
 
         if not weatherConfig["enabled"]:
@@ -110,7 +175,10 @@ def fetchWeather(config):
     """Retrieve and validate observations from the weather API."""
 
     try:
-        with open(".weatherStationData.json") as dataFile:
+        with open(
+            BASE_DIRECTORY / ".weatherStationData.json",
+            encoding="utf-8"
+        ) as dataFile:
             stationData = json.load(dataFile)
 
         endpoint = stationData["dataRequestEndPoint"]
@@ -555,14 +623,56 @@ def degrees2cardinal(degrees):
     return DIRECTIONS[index]
 
 
-if __name__ == "__main__":
-    from parkLogging import setupLogging
+def runStandaloneWeather():
+    """Retrieve weather while respecting the application lock."""
 
-    with open("config.json") as configFile:
+    from parkLogging import setupLogging
+    from parkLock import applicationLock, validateLockConfig
+
+    with open(
+        BASE_DIRECTORY / "config.json",
+        encoding="utf-8"
+    ) as configFile:
         config = json.load(configFile)
 
     setupLogging(config)
 
-    weatherReport = getWeather(config)
+    weatherConfig = validateWeatherConfig(config)
+    lockConfig = validateLockConfig(config)
 
-    print(json.dumps(weatherReport, indent=4))
+    if not lockConfig["enabled"]:
+        raise WeatherDataError(
+            "Standalone weather execution requires locking"
+        )
+
+    cachePath = Path(weatherConfig["cache_file"])
+
+    if not cachePath.is_absolute():
+        cachePath = BASE_DIRECTORY / cachePath
+
+    weatherConfig["cache_file"] = str(cachePath.resolve())
+
+    config["weather"] = weatherConfig
+
+    with applicationLock(config) as acquired:
+
+        if not acquired:
+            logger.info(
+                "Standalone weather retrieval skipped"
+            )
+            return
+
+        weatherReport = getWeather(config)
+
+        print(json.dumps(weatherReport, indent=4))
+
+
+if __name__ == "__main__":
+    try:
+        runStandaloneWeather()
+    except Exception as error:
+        logger.error(
+            "Standalone weather execution failed: %s",
+            type(error).__name__
+        )
+        raise SystemExit(1) from None
