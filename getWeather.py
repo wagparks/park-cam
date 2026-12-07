@@ -344,6 +344,90 @@ def validateWeatherAge(weather, config):
     return max(age, 0)
 
 
+def synchronizeWeatherCacheDirectory(directory):
+    """Synchronize directory metadata after cache changes."""
+
+    directoryHandle = os.open(
+        directory,
+        os.O_RDONLY | os.O_DIRECTORY
+    )
+
+    try:
+        os.fsync(directoryHandle)
+
+    finally:
+        os.close(directoryHandle)
+
+
+def cleanupOrphanedWeatherCacheFiles(config):
+    """Remove abandoned cache files under the application lock.
+
+    The caller must ensure no other cache writer is active.
+    Cleanup failures are nonfatal.
+    """
+
+    removedCount = 0
+
+    try:
+        cacheFile = Path(config["cache_file"])
+        prefix = f".{cacheFile.name}."
+
+        for candidate in cacheFile.parent.iterdir():
+
+            if not (
+                candidate.name.startswith(prefix)
+                and candidate.name.endswith(".tmp")
+                and len(candidate.name) > len(prefix) + 4
+            ):
+                continue
+
+            if candidate.is_symlink():
+                continue
+
+            if not candidate.is_file():
+                continue
+
+            try:
+                candidate.unlink()
+                removedCount += 1
+
+                logger.debug(
+                    "Removed orphaned weather cache file: %s",
+                    candidate.name
+                )
+
+            except FileNotFoundError:
+                continue
+
+            except OSError as error:
+                logger.warning(
+                    "Unable to remove orphaned weather cache: %s",
+                    type(error).__name__
+                )
+
+        if removedCount:
+            synchronizeWeatherCacheDirectory(
+                cacheFile.parent
+            )
+
+    except FileNotFoundError:
+        pass
+
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        logger.warning(
+            "Unable to clean temporary weather cache files: %s",
+            type(error).__name__
+        )
+
+    if removedCount:
+        logger.info(
+            "Removed %d orphaned weather cache files",
+            removedCount
+        )
+
+    return removedCount
+
+
 def saveWeatherCache(weather, config):
     """Save observations using an atomic file replacement."""
 
@@ -361,6 +445,8 @@ def saveWeatherCache(weather, config):
         with tempfile.NamedTemporaryFile(
             mode="w",
             dir=cacheFile.parent,
+            prefix=f".{cacheFile.name}.",
+            suffix=".tmp",
             delete=False,
             encoding="utf-8"
         ) as file:
@@ -378,6 +464,10 @@ def saveWeatherCache(weather, config):
             os.fsync(file.fileno())
 
         os.replace(temporaryFile, cacheFile)
+
+        synchronizeWeatherCacheDirectory(
+            cacheFile.parent
+        )
 
         logger.debug("Weather cache saved")
 
