@@ -1,3 +1,17 @@
+"""Provide nonblocking application execution locking.
+
+Use an advisory exclusive filesystem lock to prevent cooperating
+application executions from overlapping when they use the same
+lock file.
+
+The lock file is retained after execution. Lock ownership is
+associated with the open file descriptor, not the presence of
+the file itself.
+
+Separate development and production lock files do not coordinate
+access to shared physical cameras.
+"""
+
 
 import errno
 import fcntl
@@ -24,6 +38,24 @@ class ApplicationLockError(RuntimeError):
 
 def validateLockConfig(config):
 
+    """Merge and validate application locking configuration.
+
+    Args:
+        config: Application configuration dictionary with an optional
+            locking section.
+
+    Returns:
+        A new dictionary containing default and supplied lock settings.
+
+    Raises:
+        ApplicationLockError: If enabled is not a Boolean or lock_file
+            is not a nonempty string.
+
+    The default configuration enables locking and uses
+    runtime/park-cam.lock. This function does not acquire a lock
+    or create filesystem entries.
+    """
+
     lockConfig = DEFAULT_LOCK_CONFIG.copy()
 
     lockConfig.update(
@@ -49,6 +81,41 @@ def validateLockConfig(config):
 
 @contextmanager
 def applicationLock(config):
+
+    """Provide a context manager for nonblocking exclusive locking.
+
+    Args:
+        config: Application configuration dictionary containing
+            optional locking settings.
+
+    Yields:
+        True if the lock is acquired or locking is disabled.
+        False if lock acquisition reports contention.
+
+    Raises:
+        ApplicationLockError: If configuration is invalid or lock
+            acquisition fails for a reason other than recognized
+            contention.
+
+    Resolve relative lock paths against the application directory.
+    Create the parent directory and lock file when necessary.
+    Use O_NOFOLLOW when opening the lock file and request an
+    exclusive, nonblocking flock.
+
+    The caller must skip protected work when False is yielded.
+    When locking is disabled, no filesystem lock is acquired.
+
+    Release an acquired lock and close the file descriptor during
+    context cleanup, including when protected work raises an exception.
+    Cleanup errors may propagate.
+
+    Retain the lock file after execution to avoid disrupting lock
+    coordination between processes. Do not remove an active lock
+    file as a recovery procedure.
+
+    This is advisory locking, not a security boundary. It coordinates
+    only cooperating executions using the same underlying lock file.
+    """
 
     lockConfig = validateLockConfig(config)
 

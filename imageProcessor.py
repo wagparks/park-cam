@@ -1,3 +1,29 @@
+"""Transform original camera snapshots into park webcam JPEG images.
+
+Validate source images, apply camera-specific cropping, resize
+to configured output dimensions, and convert images to RGB.
+
+Apply optional park branding and weather measurements while
+always including the image capture timestamp.
+
+Preserve the existing default 1024 by 768 output dimensions,
+branding layout, and JPEG quality for website compatibility.
+
+Resize directly to the configured output dimensions without
+automatically preserving the cropped aspect ratio.
+
+Use in-memory buffers and explicitly close intermediate
+Pillow images during the processing pipeline.
+
+Individual transformation functions return caller-owned
+Pillow images. The complete processing pipeline closes those
+images and returns encoded JPEG bytes.
+
+This module does not capture camera snapshots, retrieve
+weather observations, modify persistent camera state, or
+publish images to AWS.
+"""
+
 
 import logging
 import time
@@ -35,14 +61,44 @@ DEFAULT_IMAGE_PROCESSING_CONFIG = {
 
 
 class ImageProcessingError(RuntimeError):
+    """Raised when camera image transformation or encoding fails."""
+
     pass
 
 
 class ImageConfigurationError(ImageProcessingError):
+    """Raised when image processing configuration is invalid."""
+
     pass
 
 
 def mergeImageConfiguration(defaults, overrides):
+
+    """Recursively merge image processing configuration.
+
+    Args:
+        defaults: Dictionary defining supported configuration fields
+            and their default values.
+        overrides: Dictionary containing requested overrides.
+
+    Returns:
+        A new merged configuration dictionary.
+
+    Raises:
+        ImageConfigurationError: If overrides are not a dictionary
+            or contain unsupported fields.
+
+    Deep-copy the defaults before applying overrides. Recursively
+    merge fields whose default values are dictionaries.
+
+    Reject unknown fields at every merged dictionary level.
+
+    Scalar override values are assigned directly. Their types and
+    permitted values are validated by subsequent configuration
+    validation.
+
+    This function does not modify the supplied defaults.
+    """
 
     if not isinstance(overrides, dict):
 
@@ -76,6 +132,28 @@ def mergeImageConfiguration(defaults, overrides):
 
 def validateOutputDimensions(imageConfig):
 
+    """Validate and return configured output image dimensions.
+
+    Args:
+        imageConfig: Image processing configuration dictionary.
+
+    Returns:
+        A tuple containing output width and height in pixels.
+
+    Raises:
+        ImageConfigurationError: If configuration or dimensions
+            are invalid.
+
+    Use default dimensions of 1024 by 768 when fields are absent.
+
+    Require each dimension to be an integer between one and
+    4096 inclusive. Boolean values are not accepted.
+
+    This function validates dimensions only. It does not enforce
+    a particular aspect ratio or validate whether fixed overlay
+    positions fit within the selected dimensions.
+    """
+
     if not isinstance(imageConfig, dict):
 
         raise ImageConfigurationError(
@@ -106,6 +184,43 @@ def validateOutputDimensions(imageConfig):
 
 
 def validateImageProcessingConfig(config):
+
+    """Merge and validate image processing configuration.
+
+    Args:
+        config: Application configuration dictionary containing
+            optional image_processing settings.
+
+    Returns:
+        A merged and validated image processing configuration.
+
+    Raises:
+        ImageConfigurationError: If supported settings contain
+            invalid values or the configured font file is missing.
+
+    Merge configuration recursively with the supported defaults
+    and reject unknown image processing fields.
+
+    Validate output dimensions and require integer JPEG quality
+    between one and 95 inclusive.
+
+    Require Boolean watermark and weather overlay settings and
+    nonempty watermark title and subtitle strings.
+
+    Require a nonempty font path identifying an existing file,
+    even when branding and weather measurements are disabled,
+    because the capture timestamp is always rendered.
+
+    Font file existence does not establish that Pillow can
+    successfully load or render the font.
+
+    The default output is 1024 by 768 pixels with JPEG quality
+    90 and the configured DejaVu Sans font.
+
+    The caller is responsible for supplying an application
+    configuration dictionary. Unexpected input or filesystem
+    errors may propagate separately.
+    """
 
     imageConfig = mergeImageConfiguration(
         DEFAULT_IMAGE_PROCESSING_CONFIG,
@@ -179,6 +294,47 @@ def validateImageProcessingConfig(config):
 
 
 def prepareCameraImage(imageData, camera, imageConfig):
+
+    """Validate, crop, resize, and convert a camera snapshot.
+
+    Args:
+        imageData: Nonempty bytes containing the original JPEG.
+        camera: Validated camera configuration containing source
+            dimensions and crop coordinates.
+        imageConfig: Validated image processing configuration.
+
+    Returns:
+        A new RGB Pillow image owned by the caller.
+
+    Raises:
+        ImageProcessingError: If source image data, format,
+            dimensions, decoding, or transformation fails with
+            a recognized error.
+
+    Require JPEG input matching the configured source dimensions
+    and successfully decode the image before transformation.
+
+    Apply the camera-specific crop rectangle and resize directly
+    to the configured output dimensions using LANCZOS resampling.
+
+    The resize operation does not automatically preserve aspect
+    ratio. This retains compatibility with the existing webcam
+    image format.
+
+    Convert the resized image to RGB.
+
+    Explicitly close the source buffer and source, cropped, and
+    resized Pillow images during processing.
+
+    The returned image remains open and must be closed by the
+    caller. The original JPEG bytes are not modified.
+
+    This function does not apply branding or weather overlays,
+    encode the final JPEG, or create temporary image files.
+
+    Invalid caller-supplied configuration and unexpected errors
+    may propagate separately.
+    """
 
     cameraName = camera["name"]
 
@@ -290,6 +446,41 @@ def prepareCameraImage(imageData, camera, imageConfig):
 
 def applyParkBranding(image, imageConfig):
 
+    """Apply the configured park title and subtitle.
+
+    Args:
+        image: Prepared Pillow image.
+        imageConfig: Validated image processing configuration.
+
+    Returns:
+        A new Pillow image owned by the caller.
+
+    Raises:
+        ImageProcessingError: If a recognized branding rendering
+            error occurs.
+
+    When branding is disabled, return an independent copy of
+    the supplied image.
+
+    Otherwise composite a translucent black rectangle over the
+    upper-left image area using fixed coordinates (0, 0, 610, 85).
+
+    Render the title in white using a 30-pixel font at (10, 10)
+    and the subtitle using a 20-pixel font at (10, 50).
+
+    Use the configured TrueType font and return the branded
+    image in RGB mode when branding is enabled.
+
+    Overlay coordinates and font sizes are fixed rather than
+    scaled to the configured image dimensions.
+
+    Close intermediate conversion and compositing images.
+    Close the result if text rendering fails with an Exception.
+
+    Do not modify or close the supplied image. The caller must
+    close the returned image.
+    """
+
     watermarkConfig = imageConfig["watermark"]
 
     if not watermarkConfig["enabled"]:
@@ -376,6 +567,42 @@ def applyParkBranding(image, imageConfig):
 
 def formatWeatherText(weatherData, captureTime, imageConfig):
 
+    """Format weather observations and the image capture timestamp.
+
+    Args:
+        weatherData: Normalized weather result containing availability
+            status and applicable measurements.
+        captureTime: Datetime representing image capture time.
+        imageConfig: Validated image processing configuration.
+
+    Returns:
+        Multiline display text for the weather and timestamp overlay.
+
+    Format the capture timestamp using abbreviated month, day,
+    year, hour, and minute. Preserve the time represented by
+    the supplied datetime without timezone conversion.
+
+    When weather display is disabled, return only the capture
+    timestamp preceded by two newline characters.
+
+    For fresh observations, display temperature, wind speed,
+    wind direction, daily precipitation, and feels-like temperature.
+
+    For stale observations, display temperature and wind information
+    with the observation time and an explicit stale indicator.
+    Convert the observation timestamp to system-local time.
+
+    For unavailable or other unrecognized weather statuses,
+    display a weather temporarily unavailable message.
+
+    Always include the capture timestamp. UV measurements are
+    not displayed.
+
+    This function does not retrieve weather or independently
+    validate all measurement fields. Invalid caller-supplied
+    data may raise formatting or lookup exceptions.
+    """
+
     captureTimestamp = captureTime.strftime(
         "%b-%d-%Y %H:%M"
     )
@@ -440,6 +667,43 @@ def applyWeatherOverlay(
     captureTime,
     imageConfig
 ):
+
+    """Render weather text and capture time onto a new image.
+
+    Args:
+        image: Prepared or branded Pillow image.
+        weatherData: Normalized weather result.
+        captureTime: Datetime representing image capture time.
+        imageConfig: Validated image processing configuration.
+
+    Returns:
+        A new RGB Pillow image owned by the caller.
+
+    Raises:
+        ImageProcessingError: If recognized formatting or overlay
+            rendering errors occur.
+
+    Format the display text using formatWeatherText.
+
+    Composite a translucent white rectangle using fixed coordinates
+    (0, 690, 400, 900). Draw black multiline text at (10, 690)
+    using the configured 20-pixel font and four-pixel line spacing.
+
+    The rectangle extends beyond the default 768-pixel image
+    height and is clipped by the image boundary.
+
+    Always render the timestamp overlay, even when weather
+    measurements are disabled.
+
+    Coordinates and font sizes are fixed. Nondefault output
+    dimensions may cause text or overlays to be clipped.
+
+    Close intermediate conversion and compositing images.
+    Close the result if text rendering fails with an Exception.
+
+    Do not modify or close the supplied image. The caller must
+    close the returned image.
+    """
 
     startTime = time.monotonic()
 
@@ -521,6 +785,33 @@ def applyWeatherOverlay(
         ) from None
 def encodeJpeg(image, imageConfig):
 
+    """Encode a Pillow image into in-memory JPEG bytes.
+
+    Args:
+        image: Pillow image to encode.
+        imageConfig: Validated image processing configuration
+            containing the JPEG quality setting.
+
+    Returns:
+        Encoded JPEG image bytes.
+
+    Raises:
+        ImageProcessingError: If recognized encoding errors occur
+            or the result lacks the expected JPEG signature.
+
+    Convert the supplied image to RGB and save it to a BytesIO
+    buffer using the configured JPEG quality.
+
+    Check the resulting JPEG signature before returning the bytes.
+
+    Close the temporary RGB image and memory buffer. Do not
+    modify or close the supplied image.
+
+    This function does not create an output file or publish data
+    to AWS. Complete output JPEG validation is performed separately
+    by the publication module when AWS publication is enabled.
+    """
+
     startTime = time.monotonic()
 
     try:
@@ -566,6 +857,40 @@ def processCameraImage(
     captureTime,
     imageConfig
 ):
+
+    """Execute the complete in-memory camera image pipeline.
+
+    Args:
+        imageData: Original camera JPEG bytes.
+        camera: Validated camera configuration.
+        weatherData: Normalized weather result.
+        captureTime: Datetime representing image capture time.
+        imageConfig: Validated image processing configuration.
+
+    Returns:
+        Encoded JPEG bytes ready for subsequent publication.
+
+    Prepare the camera image by validating, cropping, resizing,
+    and converting it to RGB.
+
+    Apply configured park branding, then render weather text
+    and the capture timestamp.
+
+    Encode the final image using the configured JPEG quality.
+
+    Explicitly close the prepared, branded, and final Pillow
+    images using nested resource-management contexts.
+
+    Processing errors propagate to the application orchestrator,
+    which records the execution outcome.
+
+    This function assumes configuration has already been validated.
+    It does not acquire the application lock, retrieve weather,
+    capture camera snapshots, modify persistent state, or publish
+    images to AWS.
+
+    No intermediate image files are created by this pipeline.
+    """
 
     startTime = time.monotonic()
 

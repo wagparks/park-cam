@@ -1,3 +1,28 @@
+"""Retrieve, validate, cache, and normalize park weather observations.
+
+Retrieve observations from the configured weather API using
+bounded connection and read timeouts and configurable retries.
+
+Convert measurements into display units and select the newest
+valid observations available from the API or local cache.
+
+Classify observations as fresh, stale, or unavailable. Cached
+observations are always classified as stale, even when their
+age is within the configured fresh observation threshold.
+
+Persist observations using atomic cache replacement. Recognized
+cache persistence and cleanup failures are nonfatal.
+
+Weather retrieval failures normally produce an unavailable
+weather result rather than preventing webcam image publication.
+
+The weather API endpoint is private configuration and may
+contain authentication credentials. Do not expose it in logs.
+
+The application orchestrator or standalone entry point must
+coordinate cache access using the application lock.
+"""
+
 
 import json
 import logging
@@ -35,11 +60,45 @@ DIRECTIONS = (
 
 
 class WeatherDataError(RuntimeError):
+    """Raised when weather configuration or observations are invalid."""
+
     pass
 
 
 def validateWeatherConfig(config):
-    """Validate and return merged weather configuration."""
+    """Merge and validate weather retrieval configuration.
+
+    Args:
+        config: Application configuration dictionary containing
+            optional weather settings.
+
+    Returns:
+        A new dictionary containing merged weather settings.
+
+    Raises:
+        WeatherDataError: If configuration types, values, or
+            observation age limits are invalid.
+
+    Default to enabled retrieval, five-second connection and
+    ten-second read timeouts, three attempts, and a two-second
+    retry delay.
+
+    Default fresh and maximum cache ages are ten and sixty
+    minutes respectively.
+
+    Require positive integer timeout, attempt, and age settings.
+    Allow a nonnegative integer retry delay. Boolean values are
+    not accepted as integers.
+
+    Require the maximum cache age to be at least the fresh age
+    threshold and require a nonempty cache file path.
+
+    Additional configuration fields are retained. Runtime path
+    normalization and collision checks are performed separately.
+
+    This function does not contact the weather API or access
+    the cache file.
+    """
 
     if not isinstance(config, dict):
         raise WeatherDataError(
@@ -103,7 +162,41 @@ def validateWeatherConfig(config):
 
 
 def getWeather(config=None):
-    """Retrieve weather or fall back to cached observations."""
+    """Retrieve the best available valid weather observations.
+
+    Args:
+        config: Optional application configuration dictionary.
+            Use default weather settings when None.
+
+    Returns:
+        A weather dictionary containing normalized measurements,
+        observation timestamp, source, and availability status.
+
+    When retrieval is disabled, return unavailableWeather without
+    contacting the API or loading the cache.
+
+    Otherwise retrieve API observations and load valid cached
+    observations. Prefer the cache when its timestamp is newer
+    than the API observation.
+
+    Save API observations when they are at least as recent as
+    the valid cached observations.
+
+    Classify API observations as fresh only when their age is
+    within the configured fresh age threshold. Older valid API
+    observations and all cached observations are classified
+    as stale.
+
+    Return unavailable weather when no acceptable observation
+    is available or an Exception occurs during processing.
+
+    Log exception type names rather than potentially sensitive
+    raw exception messages.
+
+    This function does not independently acquire the application
+    lock. Callers must coordinate cache access and supply normalized
+    runtime paths when required.
+    """
 
     try:
         weatherConfig = validateWeatherConfig(
@@ -172,7 +265,39 @@ def getWeather(config=None):
 
 
 def fetchWeather(config):
-    """Retrieve and validate observations from the weather API."""
+    """Retrieve and validate observations from the weather API.
+
+    Args:
+        config: Validated weather configuration dictionary.
+
+    Returns:
+        Normalized weather measurements when retrieval succeeds,
+        or None after recognized configuration or retrieval failures.
+
+    Read the private .weatherStationData.json file relative to
+    the application directory. Obtain the API endpoint from
+    its dataRequestEndPoint field.
+
+    Use configured connection and read timeouts, disable HTTP
+    redirects, and require HTTP status 200.
+
+    Parse the response and validate observation age before
+    accepting the measurements.
+
+    Retry recognized HTTP, network, decoding, measurement, and
+    age validation failures using the configured attempt count
+    and fixed retry delay.
+
+    Timeouts apply to individual network operations rather than
+    a strict overall retrieval deadline.
+
+    Close HTTP responses using a context manager. Do not log
+    the private endpoint, response body, or raw network exceptions.
+
+    Unexpected exceptions may propagate to the caller.
+
+    This function does not read or write the weather cache.
+    """
 
     try:
         with open(
@@ -270,7 +395,24 @@ def fetchWeather(config):
 
 
 def numericValue(value, field):
-    """Validate a numeric weather measurement."""
+    """Validate and return a finite numeric weather measurement.
+
+    Args:
+        value: Proposed numeric measurement.
+        field: Field name used in controlled validation errors.
+
+    Returns:
+        The original validated integer or floating-point value.
+
+    Raises:
+        WeatherDataError: If the value is Boolean, nonnumeric,
+            or nonfinite.
+
+    Extremely large integers may cause numeric conversion errors
+    to propagate from the underlying finite-value check.
+
+    Physical measurement ranges are validated separately.
+    """
 
     if (
         isinstance(value, bool)
@@ -285,7 +427,47 @@ def numericValue(value, field):
 
 
 def parseWeather(data):
-    """Validate API observations and convert to display units."""
+    """Normalize weather API observations into display measurements.
+
+    Args:
+        data: Decoded weather API response dictionary.
+
+    Returns:
+        A dictionary containing the observation timestamp and
+        normalized weather measurements.
+
+    Raises:
+        WeatherDataError: If required observations or measurements
+            are missing or invalid.
+
+    Use the first entry in the nonempty obs list. Require that
+    entry to be a dictionary containing finite numeric values.
+
+    Require timestamp, wind_direction, wind_avg, air_temperature,
+    feels_like, and precip_accum_local_day measurements.
+
+    Require wind direction between zero and 360 degrees and
+    nonnegative wind speed and precipitation.
+
+    Convert temperature and feels-like temperature from Celsius
+    to Fahrenheit, rounded to zero decimal places.
+
+    Convert wind speed from meters per second to miles per hour,
+    rounded to one decimal place. Convert wind direction to one
+    of sixteen compass directions.
+
+    Convert daily precipitation from millimeters to inches,
+    rounded to one decimal place.
+
+    Treat UV as optional. Missing or invalid UV measurements
+    do not invalidate otherwise acceptable observations.
+
+    Validate the converted measurements before returning them.
+
+    Observation age is checked separately. This function does
+    not inspect a separate API-level status field or search
+    subsequent observation entries.
+    """
 
     if not isinstance(data, dict):
         raise WeatherDataError("Invalid weather API response")
@@ -301,6 +483,12 @@ def parseWeather(data):
         raise WeatherDataError("Invalid weather observation")
 
     def required(field):
+        """Return a required finite numeric observation field.
+
+        Read the named field from the selected observation and
+        delegate numeric validation to numericValue.
+        """
+
         return numericValue(observation.get(field), field)
 
     windDirection = required("wind_direction")
@@ -351,7 +539,29 @@ def parseWeather(data):
 
 
 def validateWeatherMeasurements(weather):
-    """Validate converted or cached weather measurements."""
+    """Validate normalized API or cached weather measurements.
+
+    Args:
+        weather: Dictionary containing normalized display measurements.
+
+    Raises:
+        WeatherDataError: If a required measurement or compass
+            direction is invalid.
+
+    Require finite temperature, feels-like temperature, wind speed,
+    and daily precipitation measurements.
+
+    Require nonnegative wind speed and precipitation and a
+    recognized sixteen-point compass direction.
+
+    Normalize missing, negative, or otherwise invalid UV values
+    to None. This optional-field normalization modifies the
+    supplied dictionary in place.
+
+    Timestamp validation and observation age checks are separate.
+    No additional physical temperature or UV upper bounds are
+    enforced by this function.
+    """
 
     for field in (
         "temperature",
@@ -384,13 +594,46 @@ def validateWeatherMeasurements(weather):
 
 
 def getWeatherAge(timestamp):
-    """Return the actual observation age in minutes."""
+    """Return the signed observation age in minutes.
+
+    Args:
+        timestamp: Observation timestamp in Unix epoch seconds.
+
+    Returns:
+        The difference between current wall-clock time and the
+        observation timestamp, expressed in minutes.
+
+    A negative result indicates a future observation timestamp.
+    This function does not validate or clamp the result.
+    """
 
     return (time.time() - timestamp) / 60
 
 
 def validateWeatherAge(weather, config):
-    """Reject expired or invalid observation timestamps."""
+    """Validate observation age against configured limits.
+
+    Args:
+        weather: Weather dictionary containing an observation timestamp.
+        config: Validated weather configuration.
+
+    Returns:
+        Observation age in minutes, clamped to zero for accepted
+        timestamps slightly ahead of the current clock.
+
+    Raises:
+        WeatherDataError: If the timestamp is invalid, more than
+            two minutes in the future, or older than the configured
+            maximum cache age.
+
+    Apply the maximum age limit to both API and cached observations.
+
+    The fresh age threshold is used separately by getWeather to
+    classify accepted observations.
+
+    Age calculations depend on the system wall clock being
+    reasonably accurate.
+    """
 
     timestamp = numericValue(
         weather.get("timestamp"),
@@ -413,7 +656,20 @@ def validateWeatherAge(weather, config):
 
 
 def synchronizeWeatherCacheDirectory(directory):
-    """Synchronize directory metadata after cache changes."""
+    """Synchronize weather cache directory metadata.
+
+    Args:
+        directory: Directory path to synchronize.
+
+    Open a directory file descriptor, call fsync, and close
+    the descriptor during cleanup.
+
+    Filesystem errors propagate to the caller, which determines
+    whether they are fatal.
+
+    Directory synchronization improves persistence but cannot
+    guarantee protection against physical storage failure.
+    """
 
     directoryHandle = os.open(
         directory,
@@ -428,10 +684,31 @@ def synchronizeWeatherCacheDirectory(directory):
 
 
 def cleanupOrphanedWeatherCacheFiles(config):
-    """Remove abandoned cache files under the application lock.
+    """Remove abandoned weather cache temporary files.
 
-    The caller must ensure no other cache writer is active.
-    Cleanup failures are nonfatal.
+    Args:
+        config: Weather configuration containing the cache file path.
+
+    Returns:
+        The number of matching temporary files successfully removed.
+
+    Match the cache filename prefix, a nonempty temporary identifier,
+    and the .tmp suffix used by saveWeatherCache.
+
+    Skip symbolic links, directories, and unrelated files.
+
+    Synchronize directory metadata after successful removals.
+    Treat missing files and recognized cleanup failures as nonfatal.
+
+    Log controlled diagnostic information without exposing
+    weather API credentials.
+
+    The caller must hold the application lock and ensure no other
+    cache writer is active. File age and process ownership are
+    not independently checked.
+
+    This function does not remove the current weather cache or
+    attempt to recover observations from temporary files.
     """
 
     removedCount = 0
@@ -497,7 +774,36 @@ def cleanupOrphanedWeatherCacheFiles(config):
 
 
 def saveWeatherCache(weather, config):
-    """Save observations using an atomic file replacement."""
+    """Persist weather observations using atomic file replacement.
+
+    Args:
+        weather: Normalized weather observations to serialize.
+        config: Weather configuration containing the cache file path.
+
+    Create the parent directory when necessary and write UTF-8
+    JSON to a uniquely named temporary file in that directory.
+
+    Reject nonfinite JSON values during serialization. Flush and
+    synchronize the temporary file before atomically replacing
+    the destination.
+
+    Synchronize directory metadata after replacement and attempt
+    to remove the temporary file during cleanup.
+
+    Recognized serialization and filesystem failures are logged
+    and treated as nonfatal. The function does not return an
+    explicit persistence success indicator.
+
+    A directory synchronization failure can occur after the
+    destination has already been replaced.
+
+    The caller must coordinate cache access using the application
+    lock. This function does not independently validate the
+    observation schema or compare observation timestamps.
+
+    Atomic replacement is not a guarantee against physical
+    storage failure.
+    """
 
     temporaryFile = None
 
@@ -556,7 +862,31 @@ def saveWeatherCache(weather, config):
 
 
 def loadWeatherCache(config):
-    """Load and validate previously saved observations."""
+    """Load and validate previously persisted weather observations.
+
+    Args:
+        config: Weather configuration containing the cache file
+            path and observation age limits.
+
+    Returns:
+        A valid normalized weather dictionary, or None when no
+        acceptable cache is available.
+
+    Read the UTF-8 JSON cache and require a dictionary containing
+    valid measurements and an acceptable observation timestamp.
+
+    Normalize optional UV values during measurement validation.
+
+    Treat a missing cache as normal. Reject malformed, expired,
+    or otherwise invalid cached observations without preventing
+    normal webcam execution.
+
+    Log recognized errors using exception type names.
+
+    This function does not delete, quarantine, or rewrite an
+    invalid cache. Source and availability status are assigned
+    separately by getWeather.
+    """
 
     try:
         cacheFile = Path(config["cache_file"])
@@ -594,7 +924,17 @@ def loadWeatherCache(config):
 
 
 def unavailableWeather():
-    """Return a consistent result when weather is unavailable."""
+    """Return a new dictionary representing unavailable weather.
+
+    Set status to unavailable and source, timestamp, and every
+    measurement to None.
+
+    Use the same result structure when retrieval is disabled,
+    observations are unavailable, or weather processing fails.
+
+    Missing measurements are represented explicitly rather than
+    invented as zero-valued observations.
+    """
 
     return {
         "status": "unavailable",
@@ -610,7 +950,22 @@ def unavailableWeather():
 
 
 def degrees2cardinal(degrees):
-    """Convert wind direction in degrees to cardinal direction."""
+    """Convert wind direction into a sixteen-point compass direction.
+
+    Args:
+        degrees: Numeric wind direction in degrees.
+
+    Returns:
+        The nearest compass direction abbreviation.
+
+    Divide the compass into sixteen equal sectors and offset
+    by half a sector before applying modulo 360.
+
+    This makes zero and 360 degrees both represent north.
+
+    The caller is responsible for validating numeric values and
+    the permitted input range.
+    """
 
     sector_size = 360 / len(DIRECTIONS)
 
@@ -624,7 +979,32 @@ def degrees2cardinal(degrees):
 
 
 def runStandaloneWeather():
-    """Retrieve weather with validated paths and application locking."""
+    """Retrieve and display weather using application locking.
+
+    Load the private config.json file relative to the application
+    directory.
+
+    Validate lock configuration and require locking to be enabled.
+    Validate and normalize runtime paths before acquiring the
+    application lock.
+
+    If another execution holds the lock, log the skipped operation
+    and return without retrieving weather or modifying the cache.
+
+    After acquiring the lock, initialize logging, clean abandoned
+    weather cache temporary files, retrieve observations, and
+    print the resulting dictionary as formatted JSON.
+
+    This entry point does not capture camera images or publish
+    objects to AWS. It does not perform the complete webcam
+    application configuration validation.
+
+    Configuration, locking, and other unexpected errors may
+    propagate to the command-line exception handler.
+
+    An unavailable weather result is still a valid retrieval
+    result and does not itself cause a nonzero exit status.
+    """
 
     from applicationConfig import validateRuntimePaths
     from parkLogging import setupLogging

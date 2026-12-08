@@ -1,3 +1,17 @@
+"""Validate camera configuration and manage camera rotation.
+
+Provide camera-specific configuration validation, image crop
+defaults, AWS object naming restrictions, and deterministic
+selection of the next enabled camera.
+
+Camera credentials are supplied through private configuration.
+Validation does not authenticate with cameras or contact AWS.
+
+Rotation uses the last attempted camera rather than the last
+successful camera so a failing camera does not prevent other
+enabled cameras from being selected.
+"""
+
 
 import json
 import logging
@@ -20,10 +34,30 @@ CURRENT_IMAGE_OBJECT = "images/currentImage.jpeg"
 
 
 class CameraConfigurationError(RuntimeError):
+    """Raised when camera configuration or selection is invalid."""
+
     pass
 
 
 def validateCameraName(name):
+
+    """Validate and return a camera identifier.
+
+    Args:
+        name: Proposed camera name.
+
+    Returns:
+        The original validated camera name.
+
+    Raises:
+        CameraConfigurationError: If the name is invalid.
+
+    Names must contain 1 to 64 ASCII characters, begin with a
+    letter or digit, and contain only letters, digits, underscores,
+    or hyphens.
+
+    Uniqueness across configured cameras is checked separately.
+    """
 
     if (
         not isinstance(name, str)
@@ -41,6 +75,28 @@ def validateCameraName(name):
 
 def validateCameraObjectName(objectName):
 
+    """Validate a camera-specific AWS S3 object name.
+
+    Args:
+        objectName: Proposed camera-specific image object key.
+
+    Returns:
+        The original validated object name.
+
+    Raises:
+        CameraConfigurationError: If the object name is invalid
+            or reserved for shared image publication.
+
+    Require an images/ prefix, a filename beginning with an ASCII
+    letter or digit, and a lowercase .jpeg extension. The filename
+    may also contain underscores and hyphens.
+
+    Reserve images/currentImage.jpeg for the shared current image.
+    Camera-specific destinations must not use that object name.
+
+    This function does not contact AWS or verify object permissions.
+    """
+
     if (
         not isinstance(objectName, str)
         or not re.fullmatch(
@@ -57,6 +113,34 @@ def validateCameraObjectName(objectName):
 
 
 def validateImageConfig(imageConfig):
+
+    """Merge and validate camera-specific image configuration.
+
+    Args:
+        imageConfig: Dictionary containing optional sourceWidth,
+            sourceHeight, and crop overrides.
+
+    Returns:
+        A new configuration dictionary with validated dimensions
+        and crop coordinates represented as a list.
+
+    Raises:
+        CameraConfigurationError: If the configuration type, fields,
+            dimensions, or crop coordinates are invalid.
+
+    Default source dimensions are 3840 by 2160 pixels. The default
+    crop is [384, 216, 3456, 1944].
+
+    Source dimensions must be positive integers. Crop coordinates
+    must be four integers in left, top, right, bottom order and
+    describe a nonempty rectangle within the source image.
+
+    Reject unknown image configuration fields. Boolean values are
+    not accepted as integer dimensions or coordinates.
+
+    This function validates configuration only. Actual captured
+    image dimensions are checked during snapshot retrieval.
+    """
 
     if not isinstance(imageConfig, dict):
         raise CameraConfigurationError(
@@ -117,6 +201,36 @@ def validateImageConfig(imageConfig):
 
 def validateCameraConfig(camera):
 
+    """Validate and normalize one camera configuration entry.
+
+    Args:
+        camera: Dictionary describing a camera, its credentials,
+            publication destination, and optional image settings.
+
+    Returns:
+        A new camera configuration dictionary with validated
+        required fields and normalized enabled and image settings.
+
+    Raises:
+        CameraConfigurationError: If a required field or camera
+            setting is invalid.
+
+    Require a valid name, nonempty userid, password and ipAddress
+    strings, and a valid awsUploadImageName.
+
+    Default enabled to True and apply default image configuration
+    when image settings are omitted.
+
+    Disabled cameras must still contain valid configuration.
+
+    Credential values and network addresses are checked for
+    nonempty string values, not authentication or reachability.
+    Unrecognized top-level fields are retained.
+
+    The returned dictionary contains credentials and must be
+    handled as private configuration.
+    """
+
     if not isinstance(camera, dict):
         raise CameraConfigurationError(
             "Invalid camera configuration entry"
@@ -156,6 +270,30 @@ def validateCameraConfig(camera):
 
 
 def validateCameraConfigurations(cameras):
+
+    """Validate the complete ordered camera configuration list.
+
+    Args:
+        cameras: Nonempty list of camera configuration dictionaries.
+
+    Returns:
+        A new list of validated camera configurations in their
+        original order.
+
+    Raises:
+        CameraConfigurationError: If any camera is invalid, camera
+            names or object destinations are duplicated, or no
+            enabled cameras remain.
+
+    Camera names must be unique using case-insensitive comparison.
+    AWS object names must be unique using exact string comparison.
+
+    Validate every entry, including disabled cameras, and require
+    at least one enabled camera.
+
+    Preserve configuration order because it defines the camera
+    rotation sequence.
+    """
 
     if not isinstance(cameras, list) or not cameras:
         raise CameraConfigurationError(
@@ -202,6 +340,30 @@ def loadCameraConfigurations(
     configPath=".webcamData.json"
 ):
 
+    """Load and validate camera configuration from a JSON file.
+
+    Args:
+        configPath: Path to the private camera configuration file.
+            Defaults to .webcamData.json relative to the current
+            working directory.
+
+    Returns:
+        The ordered list of validated camera configurations.
+
+    Raises:
+        CameraConfigurationError: If the file cannot be read,
+            decoded, or validated.
+
+    The application entry point supplies an application-relative
+    absolute path to avoid dependence on the working directory.
+
+    Log camera counts, names, enabled settings, and AWS object
+    names without logging camera credentials or network addresses.
+
+    Returned configuration includes private authentication data.
+    Do not log or otherwise expose the complete returned list.
+    """
+
     try:
 
         with Path(configPath).open(
@@ -241,6 +403,36 @@ def loadCameraConfigurations(
     return cameras
 
 def selectNextCamera(cameras, lastAttemptedCamera=None):
+
+    """Select the next enabled camera in configuration order.
+
+    Args:
+        cameras: Ordered list of validated camera configurations.
+        lastAttemptedCamera: Name of the most recently attempted
+            camera, or None when no previous attempt is known.
+
+    Returns:
+        The selected camera configuration dictionary from the
+        supplied list.
+
+    Raises:
+        CameraConfigurationError: If no enabled camera is available.
+
+    Start with the first enabled camera when no previous attempt
+    is known or the previous camera name is no longer present.
+
+    Otherwise, locate the previous camera by exact name and
+    advance through the complete configuration list, wrapping
+    at the end and skipping disabled cameras.
+
+    A single enabled camera is selected on every execution.
+
+    Selection depends on the last attempt rather than success.
+    This prevents repeated failures from blocking camera rotation.
+
+    This function does not modify camera configuration or persistent
+    state. The application orchestrator records the selected attempt.
+    """
 
     enabledCameras = [
         camera for camera in cameras

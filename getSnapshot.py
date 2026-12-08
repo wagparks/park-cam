@@ -1,3 +1,19 @@
+"""Retrieve and validate original JPEG images from park cameras.
+
+Capture snapshots through the camera HTTP snapshot endpoint
+using HTTP Digest authentication, configured source dimensions,
+and bounded connection and read timeouts.
+
+Retry recognized capture failures and return the original
+validated JPEG bytes without creating temporary image files.
+
+Close HTTP responses, in-memory buffers, and Pillow image
+resources explicitly.
+
+HTTP Digest authentication does not encrypt image traffic.
+Camera network security must be addressed separately.
+"""
+
 
 import logging
 import time
@@ -17,10 +33,54 @@ RETRY_DELAY = 2
 
 
 class CameraCaptureError(RuntimeError):
+    """Raised when camera snapshot retrieval or validation fails."""
+
     pass
 
 
 def captureCameraImage(camera):
+
+    """Retrieve and validate an original JPEG from one camera.
+
+    Args:
+        camera: Validated camera configuration containing its name,
+            network address, credentials, and source image dimensions.
+
+    Returns:
+        Original JPEG image bytes after successful validation.
+
+    Raises:
+        CameraCaptureError: If recognized capture or image validation
+            failures persist through all configured attempts.
+
+    Unexpected exceptions and invalid caller-supplied configuration
+    may propagate separately.
+
+    Request /cgi-bin/snapshot.cgi over HTTP using Digest
+    authentication. Disable redirects and require HTTP status 200.
+
+    Use up to three capture attempts with a five-second connection
+    timeout, a ten-second read timeout, and a two-second delay
+    between unsuccessful attempts.
+
+    Connection and read timeouts apply to network operations.
+    They do not establish a strict overall capture deadline.
+
+    Require nonempty response data, a JPEG signature, JPEG format,
+    the configured source dimensions, and successful image decoding.
+
+    Close the response, BytesIO buffer, and Pillow image explicitly.
+    Return the original response bytes rather than re-encoding
+    the image. Cropping, resizing, branding, and publication are
+    handled by other application modules.
+
+    Log controlled validation errors or exception type names
+    without logging credentials, request URLs, or response bodies.
+
+    This function does not update persistent camera state, acquire
+    the application lock, or publish images to AWS. The caller
+    coordinates those responsibilities.
+    """
 
     cameraName = camera["name"]
 

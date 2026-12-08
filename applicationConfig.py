@@ -1,3 +1,13 @@
+"""Load and validate environment-specific application configuration.
+
+Centralize configuration validation, subsystem defaults, and runtime
+path normalization before application execution begins.
+
+These safeguards reduce accidental environment crossover and file
+collisions. They do not replace IAM permissions, filesystem access
+controls, or operating system isolation.
+"""
+
 import json
 
 from pathlib import Path
@@ -12,7 +22,22 @@ class ApplicationConfigurationError(RuntimeError):
 
 
 def loadApplicationConfig(configPath=None):
-    """Load application configuration from a JSON file."""
+    """Load application configuration from a JSON file.
+
+    Args:
+        configPath: Optional absolute or application-relative file path.
+            Defaults to config.json in the application directory.
+
+    Returns:
+        The decoded configuration dictionary, without subsystem validation.
+
+    Raises:
+        ApplicationConfigurationError: If the file cannot be loaded,
+            decoded, or does not contain a JSON object.
+
+    File contents and underlying exception messages are not included
+    in configuration loading errors.
+    """
 
     if configPath is None:
         configPath = BASE_DIRECTORY / "config.json"
@@ -41,7 +66,28 @@ def loadApplicationConfig(configPath=None):
 
 
 def validateEnvironment(config):
-    """Validate environment and prevent cross-environment execution."""
+    """Validate environment and prevent cross-environment execution.
+
+    Require the configured environment, application directory name,
+    AWS bucket, publishing flag, and profile to be consistent.
+
+    Development must use the dedicated development profile and bucket.
+    Production must use the production bucket, must not use the
+    development profile, and must enable AWS publishing.
+
+    Args:
+        config: Application configuration dictionary.
+
+    Returns:
+        The validated environment name.
+
+    Raises:
+        ApplicationConfigurationError: If an environment requirement
+            is not satisfied.
+
+    This function does not contact AWS or verify the actual identity
+    or permissions associated with the configured profile.
+    """
 
     if not isinstance(config, dict):
         raise ApplicationConfigurationError(
@@ -119,7 +165,29 @@ def validateEnvironment(config):
 
 
 def validateApplicationConfig(config):
-    """Validate application and subsystem configuration."""
+    """Validate application and subsystem configuration.
+
+    Validate environment restrictions and configuration section types.
+    Apply subsystem validation and defaults to a deep copy of the
+    supplied configuration.
+
+    Require application locking, normalize the logging level, and
+    reject enabled Telegram notifications until that feature is supported.
+
+    Args:
+        config: Application configuration dictionary.
+
+    Returns:
+        A validated configuration dictionary without modifying the input.
+
+    Raises:
+        ApplicationConfigurationError: If application-level requirements
+            are not satisfied.
+        Subsystem-specific exceptions: If subsystem validation fails.
+
+    Runtime path collision checks are performed separately.
+    Validation does not retrieve camera images or publish to AWS.
+    """
 
     from copy import deepcopy
 
@@ -217,7 +285,21 @@ def validateApplicationConfig(config):
 
 
 def normalizeRuntimePaths(config):
-    """Return configuration with absolute runtime file paths."""
+    """Return configuration with absolute runtime file paths.
+
+    Normalize lock, weather cache, camera state, and legacy state paths.
+    Resolve relative paths against the application directory rather
+    than the caller's current working directory.
+
+    Args:
+        config: Application configuration dictionary.
+
+    Returns:
+        A deep-copied configuration with normalized runtime paths.
+
+    Subsystem validation and path resolution errors may propagate.
+    This function does not create runtime files or directories.
+    """
 
     from copy import deepcopy
     from parkLock import validateLockConfig
@@ -232,6 +314,12 @@ def normalizeRuntimePaths(config):
     statePath, legacyPath = getStatePaths(normalizedConfig)
 
     def resolvePath(value):
+        """Resolve a path against the application directory.
+
+        Return the resolved absolute path as a string. Absolute input
+        paths are retained as the starting point for resolution.
+        """
+
         path = Path(value)
 
         if not path.is_absolute():
@@ -260,7 +348,28 @@ def normalizeRuntimePaths(config):
 
 
 def validateRuntimePaths(config):
-    """Prevent runtime files from sharing protected paths."""
+    """Prevent runtime files from sharing protected paths.
+
+    Normalize runtime paths and reject resolved path collisions
+    between runtime files, private configuration, configuration
+    templates, application source files, and the primary log file.
+
+    Reject existing runtime paths that are not files.
+
+    Args:
+        config: Application configuration dictionary.
+
+    Returns:
+        Configuration containing validated, normalized runtime paths.
+
+    Raises:
+        ApplicationConfigurationError: If a path collision or invalid
+            existing runtime file type is detected.
+
+    Path resolution and subsystem validation errors may also propagate.
+    These checks are not a complete filesystem security boundary.
+    They do not detect every possible hard-link or path alias conflict.
+    """
 
     normalized = normalizeRuntimePaths(config)
 
@@ -323,7 +432,22 @@ def validateRuntimePaths(config):
 
 
 def loadValidatedApplicationConfig(configPath=None):
-    """Load, validate, and normalize application configuration."""
+    """Load, validate, and normalize application configuration.
+
+    Provide the application entry point for configuration preparation.
+
+    Args:
+        configPath: Optional absolute or application-relative path
+            to the application configuration JSON file.
+
+    Returns:
+        Validated configuration with normalized runtime paths.
+
+    Configuration loading, subsystem validation, and runtime path
+    validation errors propagate to the caller.
+
+    No application execution or external publication is performed.
+    """
 
     config = loadApplicationConfig(configPath)
 

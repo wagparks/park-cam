@@ -1,3 +1,48 @@
+"""Orchestrate one execution of the park webcam application.
+
+Validate application configuration and acquire the application
+lock before performing the webcam execution cycle.
+
+Load camera configuration, recover persistent camera state,
+and select the next enabled camera using the last attempted
+camera as the rotation reference.
+
+Persist the selected camera's attempt before contacting
+external equipment or services.
+
+Capture a camera snapshot, retrieve available weather
+observations, process the image, and publish the required
+JPEG objects when AWS publication is enabled.
+
+Record successful execution, failure, or partial publication
+failure in persistent camera state.
+
+Weather unavailability alone does not prevent image
+processing or publication.
+
+When AWS publication is disabled, successful image
+processing can still constitute a successful camera cycle
+without advancing AWS publication success information.
+
+Interrupted attempts are recovered during a subsequent
+execution rather than requiring an in-process interruption
+handler.
+
+Each invocation performs at most one camera cycle.
+The external scheduler determines execution frequency.
+
+The application lock coordinates cooperating executions
+using the same lock file. It does not coordinate separate
+development and production locks or independently prevent
+concurrent access to physical camera equipment.
+
+When executed as a script, an unhandled Exception produces
+an error diagnostic and exit status one.
+
+The application does not implement a local web server,
+Telegram notifications, or its own scheduling loop.
+"""
+
 import logging
 import time
 
@@ -47,7 +92,41 @@ logger = logging.getLogger("parkCam.main")
 
 
 def main():
-    """Validate configuration and execute one webcam cycle."""
+    """Validate configuration and execute one locked webcam cycle.
+
+    Load and validate the private application configuration
+    before acquiring the configured application lock.
+
+    If another execution holds the lock, log the skipped
+    execution and return normally without performing a camera
+    cycle.
+
+    Initialize application logging after acquiring the lock.
+
+    Log the selected environment and AWS configuration identifiers
+    without logging authentication credentials.
+
+    Call processWebcam once while holding the application lock.
+
+    Log elapsed execution time in a finally block surrounding
+    the webcam cycle.
+
+    Configuration, lock acquisition, logging initialization,
+    and webcam execution errors may propagate to the caller.
+
+    The application lock context manages lock release during
+    normal completion and exception unwinding.
+
+    A skipped execution is not treated as a failed camera
+    attempt and does not advance camera rotation.
+
+    Because logging is initialized after lock acquisition,
+    a skipped execution is not guaranteed to appear in the
+    application log file.
+
+    This function does not implement a scheduling loop or
+    independently retry the complete webcam cycle.
+    """
 
     startTime = time.monotonic()
 
@@ -93,7 +172,83 @@ def main():
 
 
 def processWebcam(config):
-    """Execute one camera cycle while holding the application lock."""
+    """Execute one camera cycle while holding the application lock.
+
+    Args:
+        config: Validated application configuration with normalized
+            runtime paths and validated subsystem settings.
+
+    Load the private camera configuration relative to the
+    application directory.
+
+    Load and recover persistent camera state, synchronize camera
+    statistics with configuration, and clean abandoned weather
+    cache temporary files.
+
+    Select the next enabled camera using lastAttemptedCamera,
+    rather than lastSuccessfulCamera, as the rotation reference.
+
+    Record and persist the selected camera attempt before
+    performing camera capture or other external operations.
+
+    If attempt persistence fails, do not proceed with capture.
+
+    Capture the original camera JPEG and obtain the local
+    capture timestamp immediately after successful retrieval.
+
+    Retrieve weather observations and process the camera image
+    using the validated image processing configuration.
+
+    Weather unavailability is represented by a normal weather
+    result and does not itself constitute a failed camera cycle.
+
+    Publish the processed JPEG using the AWS publication module.
+
+    When AWS publication is enabled, require the returned
+    confirmed object names to match the camera-specific and
+    shared current image objects in the expected order.
+
+    When AWS publication is disabled, successful processing
+    constitutes a successful camera cycle without AWS publication.
+
+    If an Exception occurs within the capture, weather,
+    processing, or publication block, record the camera failure.
+
+    Classify the failure as partial when confirmed successful
+    uploads are reported by the publication result or an
+    AwsPublishingError.
+
+    Persist the failure state, log the exception type, and
+    propagate the exception.
+
+    Failures before the guarded execution block are not recorded
+    by that block's camera failure handler.
+
+    After successful execution, record and persist success
+    outside the failure handler. This avoids classifying a
+    successful external operation as a camera failure merely
+    because subsequent success-state persistence fails.
+
+    State persistence errors propagate to the caller and may
+    leave the previous persisted attempt marked in progress.
+
+    A failure while recording or persisting failure state can
+    supersede the original execution exception.
+
+    KeyboardInterrupt, SystemExit, and other BaseException
+    subclasses outside Exception are not handled by the camera
+    failure handler. Persisted in-progress attempts can be
+    recovered during a later execution.
+
+    AWS publication and local state persistence are separate
+    operations and are not a single atomic transaction.
+
+    The caller must hold the application lock throughout this
+    function. It does not acquire the lock independently.
+
+    This function does not implement its own scheduling loop
+    or retry the complete camera cycle.
+    """
 
     cameras = loadCameraConfigurations(
         BASE_DIRECTORY / ".webcamData.json"
