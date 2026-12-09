@@ -355,25 +355,25 @@ independently of the optional weather overlay.
 
 ## 14. Telegram configuration
 
-The telegram section is reserved for Phase 7.
+Telegram alerts are disabled by default. Enable them only
+in the private development `config.json` after preparing a
+separate development Telegram destination.
 
-Current supported configuration:
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `enabled` | `false` | Enables alerts in development |
+| `failure_threshold` | `2` | Consecutive failed attempts for an enabled camera |
+| `bot_token` | | Required when enabled. Keep it in private configuration |
+| `chat_id` | | Required when enabled. Use the numeric ID of the development chat |
 
-```json
-{
-    "telegram": {
-        "enabled": false
-    }
-}
-```
+Development messages carry a `[DEVELOPMENT]` prefix. A recovery
+alert follows a previously confirmed failure alert. Retries are
+limited to known transient failures and respect Telegram's
+rate-limit delay. An uncertain delivery is recorded for review.
 
-The Phase 6 application rejects enabled=true.
-
-Telegram credentials and notification settings
-will be documented when the feature is implemented.
-
-Do not add bot tokens to tracked configuration
-templates.
+Production configuration currently requires Telegram to stay
+disabled. Keep real tokens and chat IDs out of tracked files
+and shared diagnostics.
 
 ## 15. Camera configuration
 
@@ -588,7 +588,7 @@ For a local configuration:
 - Retain the development AWS profile and bucket.
 - Disable AWS publishing when not required.
 - Disable weather retrieval when not required.
-- Keep Telegram disabled until implemented.
+- Keep Telegram disabled outside approved development testing.
 - Keep application locking enabled.
 - Configure a locally installed font.
 - Use placeholder camera configuration for

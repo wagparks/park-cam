@@ -9,6 +9,7 @@ controls, or operating system isolation.
 """
 
 import json
+import re
 
 from pathlib import Path
 
@@ -172,7 +173,7 @@ def validateApplicationConfig(config):
     supplied configuration.
 
     Require application locking, normalize the logging level, and
-    reject enabled Telegram notifications until that feature is supported.
+    validate optional development Telegram notification settings.
 
     Args:
         config: Application configuration dictionary.
@@ -197,7 +198,7 @@ def validateApplicationConfig(config):
     from imageProcessor import validateImageProcessingConfig
     from publishToAws import validateAwsConfig
 
-    validateEnvironment(config)
+    environment = validateEnvironment(config)
 
     validatedConfig = deepcopy(config)
 
@@ -265,21 +266,37 @@ def validateApplicationConfig(config):
 
     loggingConfig["level"] = level.upper()
 
-    # Telegram publishing will be implemented in Phase 7.
     telegramConfig = validatedConfig.setdefault("telegram", {})
     telegramEnabled = telegramConfig.get("enabled", False)
 
     if type(telegramEnabled) is not bool:
-        raise ApplicationConfigurationError(
-            "Invalid Telegram enabled setting"
-        )
+        raise ApplicationConfigurationError("Invalid Telegram enabled setting")
+
+    failureThreshold = telegramConfig.get("failure_threshold", 2)
+    if type(failureThreshold) is not int or failureThreshold < 1:
+        raise ApplicationConfigurationError("Invalid Telegram failure threshold")
 
     if telegramEnabled:
-        raise ApplicationConfigurationError(
-            "Telegram publishing is not yet supported"
-        )
+        if environment != "development":
+            raise ApplicationConfigurationError(
+                "Telegram publishing is currently limited to development"
+            )
 
-    telegramConfig["enabled"] = False
+        botToken = telegramConfig.get("bot_token")
+        if not isinstance(botToken, str) or not re.fullmatch(
+            r"[0-9]+:[A-Za-z0-9_-]+", botToken
+        ):
+            raise ApplicationConfigurationError("Invalid Telegram bot token")
+
+        chatId = telegramConfig.get("chat_id")
+        if isinstance(chatId, str) and re.fullmatch(r"-?[1-9][0-9]{0,15}", chatId):
+            chatId = int(chatId)
+        if type(chatId) is not int or not 0 < abs(chatId) < 2**52:
+            raise ApplicationConfigurationError("Invalid Telegram chat ID")
+        telegramConfig["chat_id"] = chatId
+
+    telegramConfig["enabled"] = telegramEnabled
+    telegramConfig["failure_threshold"] = failureThreshold
 
     return validatedConfig
 

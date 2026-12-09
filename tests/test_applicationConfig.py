@@ -542,11 +542,46 @@ class TestSubsystemValidation(unittest.TestCase):
             self.validate()["telegram"]["enabled"]
         )
 
-    def test_telegram_enabled_rejected(self):
+    def test_telegram_enabled_requires_credentials(self):
         self.config["telegram"] = {"enabled": True}
 
         with self.assertRaises(ApplicationConfigurationError):
             self.validate()
+
+    def test_telegram_enabled_in_development(self):
+        self.config["telegram"] = {
+            "enabled": True,
+            "bot_token": "123:dummy_token",
+            "chat_id": "-100123",
+            "failure_threshold": 3,
+        }
+        result = self.validate()["telegram"]
+        self.assertTrue(result["enabled"])
+        self.assertEqual(result["chat_id"], -100123)
+        self.assertEqual(result["failure_threshold"], 3)
+
+    def test_telegram_invalid_options_do_not_expose_secret(self):
+        self.config["telegram"] = {
+            "enabled": True, "bot_token": "123:dummy_token", "chat_id": True
+        }
+        with self.assertRaisesRegex(ApplicationConfigurationError, "^Invalid Telegram chat ID$"):
+            self.validate()
+        self.config["telegram"]["failure_threshold"] = 0
+        with self.assertRaisesRegex(ApplicationConfigurationError, "^Invalid Telegram failure threshold$"):
+            self.validate()
+
+    def test_telegram_enable_is_limited_to_development(self):
+        self.config["environment"] = "production"
+        self.config["aws"].update(
+            profile="test-production", bucket="whitefish-dog-park-cam",
+            enabled=True,
+        )
+        self.config["telegram"] = {"enabled": True}
+        with patch("applicationConfig.BASE_DIRECTORY", Path("/test/park-cam")):
+            with self.assertRaisesRegex(
+                ApplicationConfigurationError, "limited to development"
+            ):
+                self.validate()
 
     def test_invalid_telegram_enabled_setting(self):
         for value in (None, 0, 1, "false", []):

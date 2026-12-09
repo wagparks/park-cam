@@ -13,6 +13,9 @@ from PIL import Image, ImageFont
 
 import genImageToAws
 
+from getSnapshot import CameraCaptureError
+from telegramAlerts import AlertKind, DeliveryResult, DeliveryStatus
+
 
 PROJECT_DIRECTORY = Path(__file__).resolve().parent.parent
 
@@ -1135,6 +1138,132 @@ class TestEndToEndIntegration(unittest.TestCase):
         )
 
         self.assertRuntimeFiles()
+
+    def runWithTelegram(self, sender):
+        """Inject a simulated sender while retaining the normal lock and cycle."""
+        process = genImageToAws.processWebcam
+
+        def run(config):
+            config["telegram"]["enabled"] = True
+            process(config, telegramSender=sender)
+
+        with patch.object(genImageToAws, "processWebcam", side_effect=run):
+            genImageToAws.main()
+
+    def test_telegram_failure_and_recovery_persist_across_cycles(self):
+        """Read the durable attempt record from inside each simulated send."""
+        sender = MagicMock()
+
+        def send(name, kind):
+            statistics = self.readState()["cameras"][name]
+            self.assertEqual(statistics["telegramAlert"]["kind"], kind.value)
+            self.assertEqual(statistics["telegramAlert"]["status"], "uncertain")
+            return DeliveryResult(DeliveryStatus.CONFIRMED)
+
+        sender.side_effect = send
+        self.simulateTimeout(EAST_URL)
+        with self.assertRaises(CameraCaptureError):
+            self.runWithTelegram(sender)
+
+        self.runWithTelegram(sender)
+        sender.assert_not_called()
+        with self.assertRaises(CameraCaptureError):
+            self.runWithTelegram(sender)
+
+        sender.assert_called_once_with("east", AlertKind.FAILURE)
+        self.assertEqual(
+            self.readState()["cameras"]["east"]["telegramAlert"]["status"],
+            "confirmed",
+        )
+
+        self.restoreHttp()
+        self.runWithTelegram(sender)
+        self.runWithTelegram(sender)
+        self.runWithTelegram(sender)
+
+        self.assertEqual(
+            [call.args for call in sender.call_args_list],
+            [("east", AlertKind.FAILURE), ("east", AlertKind.RECOVERY)],
+        )
+        self.assertEqual(
+            self.readState()["cameras"]["east"]["telegramAlert"]["status"],
+            "confirmed",
+        )
+
+    def test_telegram_opt_in_uses_sender_from_normal_entry_point(self):
+        """Load private settings and route the resulting alert to the sender."""
+        self.config["telegram"] = {
+            "enabled": True,
+            "bot_token": "123:dummy_token",
+            "chat_id": -100123,
+            "failure_threshold": 1,
+        }
+        self.writeConfiguration()
+        self.simulateTimeout(EAST_URL)
+        with patch.object(
+            genImageToAws, "send_telegram_alert",
+            return_value=DeliveryResult(DeliveryStatus.CONFIRMED),
+        ) as send:
+            with self.assertRaises(CameraCaptureError):
+                genImageToAws.main()
+        send.assert_called_once_with(
+            "east", AlertKind.FAILURE, bot_token="123:dummy_token", chat_id=-100123
+        )
+
+    def test_telegram_timeout_preserves_successful_aws_publication(self):
+        """An uncertain send during a successful cycle remains nonfatal."""
+        self.simulateTimeout(EAST_URL)
+        sender = MagicMock(
+            return_value=DeliveryResult(DeliveryStatus.RETRYABLE)
+        )
+        with self.assertRaises(CameraCaptureError):
+            self.runWithTelegram(sender)
+
+        self.runWithTelegram(sender)
+        with self.assertRaises(CameraCaptureError):
+            self.runWithTelegram(sender)
+
+        sender.side_effect = TimeoutError
+        self.runWithTelegram(sender)
+        state = self.readState()["cameras"]
+        self.assertEqual(state["north"]["status"], "success")
+        self.assertEqual(self.uploads[-2:], [NORTH_OBJECT, CURRENT_OBJECT])
+        self.assertEqual(state["east"]["telegramAlert"]["status"], "uncertain")
+
+        with self.assertRaises(CameraCaptureError):
+            self.runWithTelegram(sender)
+
+        self.assertEqual(sender.call_count, 2)
+
+    def test_telegram_write_error_preserves_successful_aws_publication(self):
+        """Failure to persist an alert attempt prevents the send."""
+        self.simulateTimeout(EAST_URL)
+        sender = MagicMock(
+            return_value=DeliveryResult(DeliveryStatus.RETRYABLE)
+        )
+        with self.assertRaises(CameraCaptureError):
+            self.runWithTelegram(sender)
+
+        self.runWithTelegram(sender)
+        with self.assertRaises(CameraCaptureError):
+            self.runWithTelegram(sender)
+
+        save = genImageToAws.saveCameraState
+
+        def failAlertWrite(state, path):
+            alert = state["cameras"]["east"]["telegramAlert"]
+            if alert["status"] == "uncertain":
+                raise OSError("simulated alert write failure")
+            save(state, path)
+
+        with patch.object(genImageToAws, "saveCameraState", side_effect=failAlertWrite):
+            self.runWithTelegram(sender)
+
+        state = self.readState()["cameras"]
+        self.assertEqual(state["north"]["status"], "success")
+        self.assertEqual(self.uploads[-2:], [NORTH_OBJECT, CURRENT_OBJECT])
+        self.assertEqual(state["east"]["telegramAlert"]["status"], "retryable")
+        sender.assert_called_once_with("east", AlertKind.FAILURE)
 
     def test_weather_outage_with_valid_cache(self):
 

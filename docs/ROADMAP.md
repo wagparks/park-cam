@@ -250,9 +250,9 @@ creating excessive messages during temporary failures.
 Notification delivery must not become a prerequisite for
 successful image processing or AWS publication.
 
-The current application configuration does not permit
-enabled Telegram operation. Phase 7 must explicitly
-implement and validate that capability.
+Telegram is disabled by default. Development can opt in
+for controlled validation. Production activation remains a
+separate deployment decision.
 
 ### Phase 7A: Infrastructure and account readiness
 
@@ -276,6 +276,25 @@ Board-controlled credential storage and recovery, a read-only
 repository deploy key for the production Pi in Phase 10, and
 revisiting GitHub Organization ownership after the redesigned
 application is deployed and stable.
+
+### Phase 7.4: Development validation checkpoint
+
+On December 9, 2026, the development sender and its persistent
+per-camera alert state were validated from the MacBook, starting
+from commit `489c005`. An isolated simulated camera cycle sent one
+failure alert on the second consecutive failure. A third failure
+sent no duplicate. A separate isolated run recreated the confirmed
+failure state and sent one recovery alert on the next successful
+cycle. Another success sent no duplicate.
+
+Telegram confirmed both deliveries, and the administrator verified
+both phone notifications in the development chat. The simulations
+used temporary camera state and made no camera or AWS requests.
+The automated regression suite passed all 649 tests, including
+credential-free simulations of delivery errors.
+
+Automatic Telegram alerts remain disabled. Scheduled development
+validation and production activation remain separate checkpoints.
 
 ## 12. Phase 7: Proposed Notification Behavior
 

@@ -12,7 +12,8 @@
         "max_retry_delay": 10
     },
     "telegram": {
-        "enabled": false
+        "enabled": false,
+        "failure_threshold": 2
     },
     "locking": {
         "enabled": true,

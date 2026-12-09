@@ -39,14 +39,15 @@ concurrent access to physical camera equipment.
 When executed as a script, an unhandled Exception produces
 an error diagnostic and exit status one.
 
-The application does not implement a local web server,
-Telegram notifications, or its own scheduling loop.
+The application does not implement a local web server or a
+scheduling loop. Telegram alerts are optional in development.
 """
 
 import logging
 import time
 
-from datetime import datetime
+from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
 from applicationConfig import (
@@ -84,6 +85,14 @@ from publishToAws import (
 
 from parkLogging import setupLogging
 from parkLock import applicationLock
+from telegramAlerts import (
+    CameraAlertState,
+    DeliveryStatus,
+    deliver_alert,
+    observe_camera,
+)
+
+from telegramSender import send_telegram_alert
 
 
 BASE_DIRECTORY = Path(__file__).resolve().parent
@@ -161,7 +170,16 @@ def main():
 
         try:
 
-            processWebcam(config)
+            telegramConfig = config.get("telegram", {})
+            if telegramConfig.get("enabled", False):
+                sender = partial(
+                    send_telegram_alert,
+                    bot_token=telegramConfig["bot_token"],
+                    chat_id=telegramConfig["chat_id"],
+                )
+                processWebcam(config, telegramSender=sender)
+            else:
+                processWebcam(config)
 
         finally:
 
@@ -171,12 +189,86 @@ def main():
             )
 
 
-def processWebcam(config):
+def updateTelegramAlerts(config, cameras, state, statePath, sender):
+    """Record alert transitions and return a dispatcher for persisted outcomes.
+
+    Use the same state write as the camera outcome to durably queue alerts.
+    Dispatch only after that write. The caller holds the application lock.
+    A missing sender or disabled configuration bypasses alert processing.
+    """
+    telegramConfig = config.get("telegram", {})
+    if sender is None or not telegramConfig.get("enabled", False):
+        return None
+
+    alertStates = {}
+    for camera in cameras:
+        if not camera["enabled"]:
+            continue
+
+        name = camera["name"]
+        statistics = state["cameras"][name]
+        try:
+            previous = CameraAlertState.from_record(statistics.get("telegramAlert"))
+            updated = observe_camera(
+                previous,
+                consecutive_failures=statistics["consecutiveFailures"],
+                threshold=telegramConfig.get("failure_threshold", 2),
+            )
+        except (KeyError, TypeError, ValueError):
+            logger.warning("Telegram alert state unavailable for camera %s", name)
+            continue
+
+        if updated != previous:
+            statistics["telegramAlert"] = updated.to_record()
+        alertStates[name] = updated
+
+    def dispatch():
+        """Send eligible alerts and contain notification-specific failures."""
+        for name, alertState in alertStates.items():
+            statistics = state["cameras"][name]
+
+            def persist(updated):
+                """Save a delivery transition, restoring memory on write failure."""
+                previous = statistics["telegramAlert"]
+                statistics["telegramAlert"] = updated.to_record()
+                try:
+                    saveCameraState(state, statePath)
+                except Exception:
+                    statistics["telegramAlert"] = previous
+                    raise
+
+            try:
+                outcome = deliver_alert(
+                    alertState,
+                    enabled=True,
+                    now=datetime.now(timezone.utc),
+                    persist=persist,
+                    completed_at=lambda: datetime.now(timezone.utc),
+                    send=lambda kind: sender(name, kind),
+                )
+            except Exception:
+                logger.warning("Unable to persist Telegram delivery for camera %s", name)
+                continue
+
+            if outcome != alertState and outcome.status is DeliveryStatus.UNCERTAIN:
+                logger.warning("Telegram delivery uncertain for camera %s", name)
+            elif outcome != alertState and outcome.status is DeliveryStatus.REJECTED:
+                logger.warning("Telegram rejected the alert for camera %s", name)
+
+    return dispatch
+
+
+def processWebcam(config, *, telegramSender=None):
     """Execute one camera cycle while holding the application lock.
 
     Args:
         config: Validated application configuration with normalized
             runtime paths and validated subsystem settings.
+        telegramSender: Optional delivery callback for enabled alerts.
+            Supplied by main when development alerts are enabled.
+
+    Queue alerts with camera outcomes and dispatch after saving the outcome.
+    Notification delivery errors do not change the webcam result.
 
     Load the private camera configuration relative to the
     application directory.
@@ -362,10 +454,15 @@ def processWebcam(config):
             partialFailure=partialFailure
         )
 
+        dispatchAlerts = updateTelegramAlerts(
+            config, cameras, state, statePath, telegramSender
+        )
         saveCameraState(
             state,
             statePath
         )
+        if dispatchAlerts is not None:
+            dispatchAlerts()
 
         logger.error(
             "Camera execution failed: %s; error: %s",
@@ -382,10 +479,15 @@ def processWebcam(config):
         awsPublished=awsPublished
     )
 
+    dispatchAlerts = updateTelegramAlerts(
+        config, cameras, state, statePath, telegramSender
+    )
     saveCameraState(
         state,
         statePath
     )
+    if dispatchAlerts is not None:
+        dispatchAlerts()
 
     logger.info(
         "Camera execution successful: %s; AWS published: %s",
