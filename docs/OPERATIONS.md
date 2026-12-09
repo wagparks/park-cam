@@ -146,8 +146,10 @@ the need for manual daily checks.
 
 ## 8. Remote administration
 
-Use an authorized Tailscale-connected computer
-to access the Raspberry Pi.
+Connect a Tailscale client using an authorized identity with
+access to the shared park Raspberry Pi. The machine share
+permits TCP 22 for SSH and TCP 80 for HTTP. Use the private
+inventory to identify the authorized device and address.
 
 Example connection syntax:
 
@@ -180,6 +182,30 @@ pwd
 ```
 
 The expected park server hostname is WAGpark.
+
+### Administrative sign-in and access checks
+
+1. Keep the existing administrative session open when testing
+   a change to email, 2FA, or recovery access.
+2. In a private browser window, sign in to GitHub as `wagparks`
+   with the authorized password and current 1Password TOTP.
+3. In the same window, choose **Sign in with GitHub** in the
+   Tailscale admin console. Verify that `wagparks.github` opens
+   and the park Pi is connected and shared. Check that device
+   key expiry remains disabled for unattended operation.
+4. From the authorized MacBook, verify the shared Pi using
+   SSH and, when needed, the existing HTTP service. Use the
+   private inventory for connection details.
+5. When validating GitHub access, run `ssh -T git@github.com`
+   and `git ls-remote --heads origin` from the intended checkout.
+   The MacBook uses an individual collaborator identity. The
+   production Pi authenticates as `wagparks`. GitHub's successful
+   SSH greeting normally exits with status 1 because interactive
+   shell access is unavailable. Listing heads verifies repository
+   read access.
+
+Monitor `it@whitefishdogpark.org` for Tailscale account,
+configuration, and security notices.
 
 ## 9. Production and development separation
 

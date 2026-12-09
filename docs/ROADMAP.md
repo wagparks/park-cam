@@ -254,6 +254,29 @@ The current application configuration does not permit
 enabled Telegram operation. Phase 7 must explicitly
 implement and validate that capability.
 
+### Phase 7A: Infrastructure and account readiness
+
+Phase 7A infrastructure and account migration checks passed.
+The Dog Park Telegram account and bot were established, the
+Dog Park and personal tailnets were separated, and restricted
+Pi access was verified. The organizational IT mailbox is the
+GitHub primary email and verified Tailscale administrative
+contact. GitHub 2FA, recovery, and post-change read access
+checks were confirmed. The production branch and commit were
+preserved during the migration.
+
+Phase 7A.11.13 records these decisions in the infrastructure,
+security, handover, operations, and roadmap documents. This
+documentation update is ready for acceptance after review and
+validation. The next software milestone is Phase 7.4, Telegram
+notification implementation and validation.
+
+Deferred work includes a Board-designated backup administrator,
+Board-controlled credential storage and recovery, a read-only
+repository deploy key for the production Pi in Phase 10, and
+revisiting GitHub Organization ownership after the redesigned
+application is deployed and stable.
+
 ## 12. Phase 7: Proposed Notification Behavior
 
 The initial proposed behavior is:
@@ -933,8 +956,10 @@ Outstanding items include:
 - Review public S3 access requirements.
 - Review dependency security and supported software versions.
 - Establish protected off-device backup procedures.
-- Verify organizational account ownership and recovery access.
-- Document administrator succession arrangements.
+- Establish Board-controlled credential storage and test recovery access.
+- Designate a backup administrator and document succession arrangements.
+- Replace the production Pi's account-level GitHub key in Phase 10.
+- Revisit formal GitHub Organization ownership after production stabilizes.
 
 Historical private file presence is not proof of unauthorized
 access or active credential compromise.

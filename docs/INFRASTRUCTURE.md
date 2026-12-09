@@ -9,7 +9,7 @@ It provides a technical inventory and recovery
 reference for authorized future maintainers.
 
 Infrastructure information reflects the known
-installation as of December 8, 2026.
+installation as of December 9, 2026.
 
 Distinctions are made between deployed infrastructure,
 validated development functionality, and planned
@@ -362,8 +362,25 @@ be recorded privately.
 
 ## 14. Remote administration
 
-Tailscale provides authorized remote network
-access to the Raspberry Pi.
+The GitHub-authenticated Dog Park tailnet (`wagparks.github`)
+and the administrator's Apple-authenticated personal tailnet
+are separate. The production Raspberry Pi (`wagpark` in Tailscale)
+is the only device registered in the Dog Park tailnet. The Pi
+is shared with the authorized administrator through Tailscale
+machine sharing. Access over that share is limited to TCP 22
+(SSH) and TCP 80 (HTTP). Obsolete personal device registrations
+were removed from the Dog Park tailnet.
+
+The Pi retained its Tailscale address. Device key expiry is
+disabled for unattended operation. Keep the address and
+connection details in the protected infrastructure inventory.
+
+Google Workspace hosts `it@whitefishdogpark.org`, the primary
+email for the `wagparks` GitHub account and the verified
+Tailscale contact for account changes, configuration issues,
+and security issues. GitHub remains the Dog Park tailnet's
+authentication provider. Billing contact settings were outside
+the migration scope.
 
 Authorized administrators can connect using SSH
 without exposing a public SSH port.

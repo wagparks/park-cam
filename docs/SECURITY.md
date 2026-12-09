@@ -344,8 +344,27 @@ Recommended practices include:
 Avoid sharing personal GitHub account
 credentials between volunteers.
 
-Actual repository visibility and final
-ownership arrangements require confirmation.
+The repository is owned by `wagparks`, the dedicated Dog Park
+GitHub user account. GitHub browser sign-in uses two-factor
+authentication (2FA). The primary email is `it@whitefishdogpark.org`.
+The backup email and recovery arrangements were verified.
+The primary administrator's personal 1Password vault holds
+the login and time-based one-time password (TOTP). This leaves
+both factors and administrative recovery dependent on one
+administrator. See [Handover](HANDOVER.md) for the planned
+Board-controlled recovery arrangement.
+
+The sole registered `wagparks` SSH authentication key, `park RPi4`,
+is RSA 3072-bit. Its public fingerprint matched the production Pi
+key exactly. The Pi authenticates as `wagparks`, and MacBook
+Git access uses an individual collaborator identity. Both SSH
+identities and repository read access were verified after enabling
+2FA. Push permissions were outside that validation.
+
+The production key has account-level read/write access. Retain it
+for current operation and plan a repository-specific, read-only
+deploy key for Phase 10. Repository visibility remains a separate
+review item.
 
 ## 15. Local filesystem permissions
 
@@ -798,8 +817,17 @@ arrangement for remote administration.
 
 ## 31. Tailscale access management
 
-Review the authorized tailnet and
-its device inventory.
+The Dog Park tailnet contains only the production Pi. Its
+machine share to the authorized administrator is restricted to
+TCP 22 and 80. The saved policy tests passed, and live checks
+confirmed SSH authentication and an HTTP 200 response after
+obsolete registrations were removed. The key review showed no
+outstanding Tailscale authentication keys or API access tokens.
+
+The Pi's device key expiry is disabled for unattended operation.
+Review device authorization regularly and revoke access when a
+device or administrator is retired. GitHub 2FA also protects fresh
+GitHub-authenticated access to the Tailscale admin console.
 
 Confirm:
 
@@ -1146,7 +1174,9 @@ administrator succession procedure.
 | Medium | Restrict local development permissions |
 | Medium | Review dependency vulnerabilities |
 | Medium | Review production public S3 access |
-| Medium | Review organizational account ownership |
+| High | Reduce single-administrator recovery dependency and establish Board-controlled credential recovery |
+| Medium | Replace the Pi's account-level GitHub key with a read-only repository deploy key in Phase 10 |
+| Medium | Revisit formal GitHub Organization ownership after production deployment stabilizes |
 | Medium | Review local network segmentation |
 | Medium | Review Tailscale access policies |
 | Future | Improve operating system isolation |

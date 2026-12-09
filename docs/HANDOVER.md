@@ -255,8 +255,28 @@ on a volunteer's personal:
 Establish appropriate organizational
 recovery arrangements.
 
-Do not remove an existing recovery method
-until its replacement has been verified.
+The current primary IT administrator remains responsible for
+access and recovery. A backup administrator has yet to be
+identified. The Board is expected to designate a second
+authorized administrator in the future. The designation is
+deferred and deployment can proceed independently.
+
+| Service | Current arrangement | Handover work |
+| --- | --- | --- |
+| Google Workspace | Dog Park IT mailbox at `it@whitefishdogpark.org` | Establish a second authorized administrator |
+| GitHub | Dedicated `wagparks` user account with 2FA and verified recovery | Revisit a GitHub Organization with two owners after production stabilizes |
+| Tailscale | GitHub-authenticated Dog Park tailnet owner | Establish a second authorized administrator |
+| Telegram | Dedicated Dog Park account and bot | Establish an additional group administrator and secure account recovery |
+| AWS | Existing Dog Park account | Establish independent emergency administrative access |
+| Credential storage | Primary administrator's personal 1Password vault | Establish protected, Board-controlled storage and recovery |
+| Raspberry Pi | Primary administrator's authorized SSH access | Document and verify an emergency access procedure |
+
+Several services currently depend on the primary administrator
+and their personal vault for administration or recovery. Use
+individual credentials for future administrators where supported.
+Record recovery procedures and protected storage locations in the
+private inventory. Verify recovery access before removing an
+existing method.
 
 ## 13. Credential transfer
 
@@ -323,8 +343,13 @@ The successor should verify:
 - Outstanding development work.
 - Historical credential remediation status.
 
-The repository's final organizational
-ownership arrangements require confirmation.
+Use the GitHub username `wagparks` for administrative sign-in.
+The account's primary email is `it@whitefishdogpark.org`, with
+`wagparks@gmail.com` retained as the verified backup. GitHub
+2FA uses a TOTP stored with the login in the primary
+administrator's private 1Password vault. Recovery codes are
+kept in protected storage outside Git. Verify recovery access
+through the private inventory during handover.
 
 Do not transfer personal GitHub passwords.
 
@@ -388,8 +413,11 @@ Raspberry Pi resolves a Starlink outage.
 
 ## 18. Tailscale administration
 
-Tailscale provides remote access to
-the park Raspberry Pi.
+Tailscale provides remote access to the park Raspberry Pi.
+Sign in with GitHub as `wagparks` to administer `wagparks.github`.
+The Dog Park IT mailbox receives verified notices for account
+changes, configuration issues, and security issues. Review the
+restricted Pi machine share during any administrator handover.
 
 The successor should establish individual
 authorized access and verify connectivity
