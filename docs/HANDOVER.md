@@ -95,16 +95,16 @@ for detailed technical descriptions.
 
 ## 6. Current implementation status
 
-As of December 8, 2026:
+As of December 12, 2026:
 
 | Component | Status |
 | --- | --- |
 | Legacy production application | Operational |
 | Redesigned application | Development |
-| Automated regression tests | 652 passed on MacBook; Pi validation pending |
+| Automated regression tests | 652 passed on MacBook and Raspberry Pi |
 | End-to-end integration tests | 42 passing |
 | Live development validation | Completed |
-| Telegram notifications | Development validated; production activation pending |
+| Telegram notifications | Both destination deliveries validated; production activation pending |
 | Scheduled development execution | Operational |
 | Redesigned production deployment | Pending |
 | Independent external monitoring | Planned |
@@ -596,6 +596,15 @@ Telegram notifications are implemented in the redesigned
 application. The Dog Park maintains a dedicated account,
 bot, and separate private development and production groups.
 
+On December 12, 2026, isolated routing tests using application
+commit 387b000 confirmed delivery to both configured destinations.
+The administrator confirmed receipt of both messages on the iPhone.
+The tests did not modify camera state, AWS objects, or the legacy
+production application.
+
+The production configuration must still be installed and verified
+during the redesigned application deployment.
+
 The successor should understand:
 
 - Bot ownership.
@@ -970,8 +979,8 @@ Review the following Phase 6 issues:
 | Dependency vulnerabilities | Review pending |
 | Off-device recovery backups | Verification pending |
 | Complete restoration rehearsal | Pending |
-| Telegram notifications | Development validated; production activation pending |
-| Scheduled development validation | Phase 8 |
+| Telegram notifications | Both destination deliveries validated; production activation pending |
+| Scheduled development validation | Phase 8F validated |
 | Redesigned production deployment | Phase 10 |
 | Visitor privacy improvements | Future development |
 | Nighttime image handling | Future development |

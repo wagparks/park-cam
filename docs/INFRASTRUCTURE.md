@@ -311,6 +311,30 @@ Ethernet switch with Power over Ethernet.
 It connects the Raspberry Pi, cameras, and
 Starlink router.
 
+### Confirmed Ethernet switch port assignments
+
+The following assignments were recorded during the
+December 12, 2026 on-site development fault testing.
+
+| Switch port | Connected equipment |
+| --- | --- |
+| 1 | North Amcrest camera |
+| 2 | East Amcrest camera |
+| 3 | Not verified |
+| 4 | Raspberry Pi |
+| 5 | Starlink router |
+
+Port 2 was used for the authorized physical East camera
+fault test. The camera connection was subsequently restored
+and successful publication was verified.
+
+Do not assume that port 3 is unused. Verify its assignment
+before making changes.
+
+Avoid disconnecting the Raspberry Pi or Starlink uplink
+during individual camera fault testing. Record subsequent
+cabling changes in the infrastructure inventory.
+
 The switch does not provide the detailed
 remote port diagnostics available from a
 managed Ethernet switch.

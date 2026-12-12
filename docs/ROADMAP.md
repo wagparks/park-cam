@@ -313,10 +313,48 @@ automated tests bring the regression total to 652.
 All 652 tests passed on the MacBook on December 12, 2026,
 in 4.317 seconds, with no failures or errors.
 
-Raspberry Pi regression and deployment routing verification
-remain pending.
+All 652 tests also passed on the park Raspberry Pi on
+December 12, 2026, in 35.525 seconds, with no failures or
+errors. Total regression wall time was 36.563 seconds.
+
+The validated Phase 8F application commit is 387b000.
+
+Phase 8F validation results:
+
+| Validation | Result |
+| --- | --- |
+| MacBook regression | 652 passed in 4.317 seconds |
+| Raspberry Pi regression | 652 passed in 35.525 seconds |
+| End-to-end integration tests | 42 passed |
+| Scheduled East camera execution | Passed under 387b000 |
+| Scheduled North camera execution | Passed under 387b000 |
+| Development Telegram destination | Delivery confirmed |
+| Production Telegram destination | Delivery confirmed |
+| iPhone message receipt | Both messages received |
+| Legacy production commit | Unchanged at 14a3bf1 |
+| Production and development cron schedules | Unchanged |
+| Raspberry Pi throttling after regression | 0x0 |
+
+At the December 12, 2026, 12:03 MST operational checkpoint,
+the development application had completed 429 camera cycles,
+with 423 successes and six failures. Three failures were
+intentional physical East camera fault-test events. Excluding
+those three events, the adjusted success rate was 99.30 percent.
+
+Both cameras had zero consecutive failures at this checkpoint.
+
+The physical East camera fault test passed. The physical
+North camera fault test remains deferred and is not recorded
+as a completed physical validation.
+
+Phase 8F application and live routing validation is complete.
+The isolated Telegram routing tests did not activate
+notifications in the legacy production application.
 
 Production activation remains a separate deployment decision.
+Remaining deployment preparation includes rollback rehearsal,
+production configuration verification, and the final deployment
+readiness review.
 
 ## 12. Phase 7: Proposed Notification Behavior
 

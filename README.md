@@ -19,20 +19,26 @@ Website: https://www.whitefishdogpark.org
 
 ## Deployment status
 
-As of December 8, 2026:
+As of December 12, 2026:
 
 - Production continues to run the legacy application
   from the northCamera branch.
 - The production baseline is tagged
   production-2026-12-03.
 - The develop branch contains the redesigned
-  application validated during Phase 6.
+  application established during Phase 6 and
+  subsequently validated through Phase 8F.
 - The redesigned application has passed 652 automated
-  tests, including 38 end-to-end integration tests.
+  tests on both the MacBook and Raspberry Pi, including
+  42 end-to-end integration tests.
 - Live development validation has been completed on
-  the park Raspberry Pi.
-- Scheduled development execution and production
-  deployment remain pending.
+  the park Raspberry Pi, including scheduled execution
+  of both cameras and Telegram notification delivery
+  to separate development and production groups.
+- The validated Phase 8F application commit is 387b000.
+  Production deployment remains pending.
+- Scheduled development execution is operational.
+- Redesigned production deployment remains pending.
 
 Do not assume that features described for the develop
 branch are already deployed in production.

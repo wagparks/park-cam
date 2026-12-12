@@ -38,7 +38,7 @@ completing a deployment on a particular date.
 
 ## 3. Current release baseline
 
-As of December 8, 2026:
+As of December 12, 2026:
 
 | Component | Baseline |
 | --- | --- |
@@ -47,8 +47,12 @@ As of December 8, 2026:
 | Legacy production tag | production-2026-12-03 |
 | Development branch | develop |
 | Phase 6 application commit | 9b4dc72 |
-| Automated regression tests | 652 passed on MacBook; Pi validation pending |
-| End-to-end integration tests | 38 |
+| Phase 8F validated application commit | 387b000 |
+| Automated regression tests | 652 passed on MacBook and Raspberry Pi |
+| End-to-end integration tests | 42 |
+| Scheduled development validation | Both cameras passed under 387b000 |
+| Telegram routing validation | Both destinations confirmed; iPhone receipt verified |
+| Production Telegram activation | Pending production configuration |
 | Production deployment | Pending |
 
 The Phase 6 application baseline is not

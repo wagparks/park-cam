@@ -38,7 +38,7 @@ introducing unnecessary application complexity.
 
 ## 3. Current operational baseline
 
-As of December 8, 2026:
+As of December 12, 2026:
 
 | Component | Status |
 | --- | --- |
@@ -49,9 +49,10 @@ As of December 8, 2026:
 | Redesigned application | Development validated |
 | Development branch | develop |
 | Phase 6 application baseline | 9b4dc72 |
-| Automated regression tests | 652 passed on MacBook; Pi validation pending |
+| Phase 8F validated application commit | 387b000 |
+| Automated regression tests | 652 passed on MacBook and Raspberry Pi |
 | Scheduled development execution | Operational |
-| Telegram notifications | Development validated; production activation pending |
+| Telegram notifications | Both destination deliveries validated; production activation pending |
 | Redesigned production deployment | Pending |
 
 The redesigned application is not yet responsible
@@ -1149,13 +1150,21 @@ The application cannot send alerts while the Raspberry Pi
 is offline or unable to execute. Independent monitoring
 remains a future capability.
 
-Future operational monitoring is planned
-to include:
+Implemented operational monitoring includes:
 
 - Per-camera failure detection.
 - Camera recovery notifications.
-- Notification deduplication.
+- Application-side notification duplicate suppression.
 - Unattended development execution.
+
+Both development and production Telegram destination deliveries
+were confirmed on December 12, 2026, using isolated sender tests.
+The administrator confirmed receipt of both messages on the iPhone.
+Production activation remains pending.
+
+Future independent operational monitoring is planned
+to include:
+
 - Independent Raspberry Pi availability checks.
 - Independent published image freshness checks.
 - External notification capability during
