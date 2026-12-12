@@ -73,7 +73,7 @@ flowchart LR
     S3 --> Website[Squarespace website]
     GitHub[GitHub] -. Source control .-> Pi
     Admin[Authorized administrator] -. Tailscale .-> Pi
-    Pi -. Planned alerts .-> Telegram[Telegram]
+    Pi -. Development alerts .-> Telegram[Telegram]
     Monitor[Planned external monitor] -. Health checks .-> Pi
 ```
 
@@ -343,7 +343,7 @@ Internet connectivity is required for:
 - AWS image publishing.
 - Remote administration through Tailscale.
 - GitHub access.
-- Future Telegram notifications.
+- Telegram notifications when enabled.
 
 Local camera capture may remain available
 during an internet outage.
@@ -811,7 +811,6 @@ have since been enabled.
 
 Future improvements under consideration:
 
-- Telegram application failure notifications.
 - Independent external availability monitoring.
 - Remote monitoring from a separate computer.
 - Remote power recovery capability.

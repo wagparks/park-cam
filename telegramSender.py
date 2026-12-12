@@ -1,4 +1,4 @@
-"""Send development camera alerts using the Telegram Bot API."""
+"""Send environment-specific camera alerts using the Telegram Bot API."""
 
 import http.client
 import json
@@ -42,16 +42,19 @@ def _classify_response(status, body):
     return DeliveryResult(DeliveryStatus.UNCERTAIN)
 
 
-def send_telegram_alert(camera_name, kind, *, bot_token, chat_id):
+def send_telegram_alert(camera_name, kind, *, environment, bot_token, chat_id):
     """Make one HTTPS request without exposing credentials in logs or results.
 
     A connection failure before sending can be retried. Once the request
     starts, a transport failure may mean Telegram delivered the message.
     """
+    if environment not in ("development", "production"):
+        raise ValueError("Invalid Telegram environment")
+
     label = "Camera cycle failed" if kind is AlertKind.FAILURE else "Camera recovered"
     body = json.dumps({
         "chat_id": chat_id,
-        "text": f"[DEVELOPMENT] {label}: {camera_name}",
+        "text": f"[{environment.upper()}] {label}: {camera_name}",
     }).encode("utf-8")
 
     connection = http.client.HTTPSConnection("api.telegram.org", timeout=5)

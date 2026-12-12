@@ -92,8 +92,8 @@ and rollback procedures.
 | 6A-6I | Camera rotation, state, resource management, integration | Complete |
 | 6J | Raspberry Pi live development validation | Complete |
 | 6K | Documentation and development checkpoint | In progress |
-| 7 | Telegram notifications | Planned next |
-| 8 | Scheduled development operation | Planned |
+| 7 | Telegram notifications | Development validated |
+| 8 | Scheduled development operation | Operational; production readiness in progress |
 | 9 | Development Squarespace page | Deferred |
 | 10 | Production deployment | Planned |
 | 11 | Image quality and patron privacy | Future |
@@ -293,8 +293,30 @@ used temporary camera state and made no camera or AWS requests.
 The automated regression suite passed all 649 tests, including
 credential-free simulations of delivery errors.
 
-Automatic Telegram alerts remain disabled. Scheduled development
-validation and production activation remain separate checkpoints.
+The initial isolated validation was followed by scheduled
+development operation with Telegram alerts enabled.
+
+On December 12, 2026, an authorized physical East camera fault
+test confirmed failure notification delivery and subsequent
+recovery notification delivery. The North camera continued
+successful publication during the test.
+
+Application-side duplicate suppression was verified. The
+physical North camera fault test was deferred.
+
+The 649-test regression baseline passed on both the MacBook
+and Raspberry Pi before Phase 8F changes.
+
+Phase 8F adds production configuration support and
+environment-specific notification prefixes. Three additional
+automated tests bring the regression total to 652.
+All 652 tests passed on the MacBook on December 12, 2026,
+in 4.317 seconds, with no failures or errors.
+
+Raspberry Pi regression and deployment routing verification
+remain pending.
+
+Production activation remains a separate deployment decision.
 
 ## 12. Phase 7: Proposed Notification Behavior
 

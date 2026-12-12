@@ -173,7 +173,7 @@ def validateApplicationConfig(config):
     supplied configuration.
 
     Require application locking, normalize the logging level, and
-    validate optional development Telegram notification settings.
+    validate optional Telegram notification settings.
 
     Args:
         config: Application configuration dictionary.
@@ -198,7 +198,7 @@ def validateApplicationConfig(config):
     from imageProcessor import validateImageProcessingConfig
     from publishToAws import validateAwsConfig
 
-    environment = validateEnvironment(config)
+    validateEnvironment(config)
 
     validatedConfig = deepcopy(config)
 
@@ -277,11 +277,6 @@ def validateApplicationConfig(config):
         raise ApplicationConfigurationError("Invalid Telegram failure threshold")
 
     if telegramEnabled:
-        if environment != "development":
-            raise ApplicationConfigurationError(
-                "Telegram publishing is currently limited to development"
-            )
-
         botToken = telegramConfig.get("bot_token")
         if not isinstance(botToken, str) or not re.fullmatch(
             r"[0-9]+:[A-Za-z0-9_-]+", botToken

@@ -19,10 +19,11 @@ class TestTelegramSender(unittest.TestCase):
         self.connection = self.connect.return_value
         self.response = self.connection.getresponse.return_value.__enter__.return_value
 
-    def send(self):
+    def send(self, environment="development", kind=AlertKind.RECOVERY):
         """Send a sample recovery alert through the mocked transport."""
         return send_telegram_alert(
-            "east", AlertKind.RECOVERY, bot_token="123:dummy", chat_id=-123
+            "east", kind, environment=environment,
+            bot_token="123:dummy", chat_id=-123
         )
 
     def test_success_posts_json_to_telegram(self):
@@ -37,6 +38,49 @@ class TestTelegramSender(unittest.TestCase):
             "chat_id": -123, "text": "[DEVELOPMENT] Camera recovered: east"
         })
         self.connection.close.assert_called_once()
+
+    def test_environment_specific_alert_labels(self):
+        self.response.status = 200
+        self.response.read.return_value = (
+            b'{"ok":true,"result":{"message_id":1}}'
+        )
+
+        cases = (
+            ("development", AlertKind.FAILURE,
+             "[DEVELOPMENT] Camera cycle failed: east"),
+            ("development", AlertKind.RECOVERY,
+             "[DEVELOPMENT] Camera recovered: east"),
+            ("production", AlertKind.FAILURE,
+             "[PRODUCTION] Camera cycle failed: east"),
+            ("production", AlertKind.RECOVERY,
+             "[PRODUCTION] Camera recovered: east"),
+        )
+
+        for environment, kind, expected in cases:
+            with self.subTest(environment=environment, kind=kind):
+                result = self.send(environment, kind)
+                self.assertEqual(
+                    result.status, DeliveryStatus.CONFIRMED
+                )
+                body = json.loads(
+                    self.connection.request.call_args.kwargs["body"]
+                )
+                self.assertEqual(body["text"], expected)
+                self.assertEqual(body["chat_id"], -123)
+
+        self.assertEqual(self.connection.request.call_count, 4)
+        self.assertEqual(self.connection.close.call_count, 4)
+
+    def test_invalid_environment_prevents_network_access(self):
+        for environment in (None, "", "staging", "PRODUCTION", True):
+            with self.subTest(environment=environment):
+                with self.assertRaisesRegex(
+                    ValueError, "^Invalid Telegram environment$"
+                ):
+                    self.send(environment)
+
+        self.connect.assert_not_called()
+        self.connection.request.assert_not_called()
 
     def test_rate_limit_honors_retry_after(self):
         self.response.status = 429

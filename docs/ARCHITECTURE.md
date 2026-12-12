@@ -678,11 +678,31 @@ The following limitations are acknowledged:
 - The east camera timeout root cause remains
   unresolved.
 
+### Telegram notification architecture
+
+The redesigned application implements per-camera failure
+and recovery notifications through the Telegram Bot API.
+
+The application records consecutive unsuccessful camera
+cycles and persistent notification state in cameraState.json.
+The default failure threshold is two consecutive failures.
+
+Notification delivery is separate from image publication.
+Known retryable delivery failures may be retried, while
+ambiguous delivery outcomes are recorded without automatic
+resending. Exactly-once delivery is not guaranteed.
+
+Development and production use environment-specific message
+prefixes and separately configured private destinations.
+Telegram is disabled by default.
+
+Independent monitoring remains necessary to detect complete
+Raspberry Pi, power, connectivity, or scheduling outages.
+
 ## 19. Future architecture
 
 Planned enhancements include:
 
-- Telegram failure and recovery notifications.
 - Unattended scheduled development validation.
 - Controlled production deployment.
 - Per-camera image color correction.

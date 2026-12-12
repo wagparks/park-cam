@@ -47,7 +47,7 @@ As of December 8, 2026:
 | Legacy production tag | production-2026-12-03 |
 | Development branch | develop |
 | Phase 6 application commit | 9b4dc72 |
-| Automated regression tests | 626 |
+| Automated regression tests | 652 passed on MacBook; Pi validation pending |
 | End-to-end integration tests | 38 |
 | Production deployment | Pending |
 

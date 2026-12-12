@@ -49,9 +49,9 @@ As of December 8, 2026:
 | Redesigned application | Development validated |
 | Development branch | develop |
 | Phase 6 application baseline | 9b4dc72 |
-| Automated regression tests | 626 passed |
-| Scheduled development execution | Pending |
-| Telegram notifications | Pending |
+| Automated regression tests | 652 passed on MacBook; Pi validation pending |
+| Scheduled development execution | Operational |
+| Telegram notifications | Development validated; production activation pending |
 | Redesigned production deployment | Pending |
 
 The redesigned application is not yet responsible
@@ -1121,8 +1121,33 @@ be agreed with the organization.
 
 ## 35. Operational monitoring roadmap
 
-The Phase 6 application does not yet
-send Telegram failure notifications.
+The redesigned application implements per-camera failure
+and recovery notifications.
+
+The default threshold is two consecutive unsuccessful cycles
+for the same camera. These cycles may fail during capture,
+processing, or AWS publication.
+
+A confirmed failure notification opens a reported incident.
+A subsequent successful cycle produces a recovery notification.
+Repeated failures during the same reported incident do not
+generate duplicate confirmed failure notifications.
+
+Notification state is persisted in cameraState.json.
+Ambiguous delivery outcomes require review and are not
+automatically resent. Known retryable delivery failures may
+be retried subject to the attempt limit and retry delay.
+
+Development and production messages use distinct prefixes
+and separately configured private destinations.
+
+Do not deliberately disrupt production services to test
+notification delivery. Use isolated automated tests and
+approved development fault tests.
+
+The application cannot send alerts while the Raspberry Pi
+is offline or unable to execute. Independent monitoring
+remains a future capability.
 
 Future operational monitoring is planned
 to include:

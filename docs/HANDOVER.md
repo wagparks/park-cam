@@ -83,8 +83,9 @@ The webcam system includes:
 - GitHub source code management.
 - Tailscale remote administration.
 
-Telegram notifications and independent
-external monitoring are planned additions.
+The redesigned application implements Telegram failure and
+recovery notifications. Independent external monitoring
+remains a planned addition.
 
 The public website displays images
 published by the Raspberry Pi to AWS S3.
@@ -100,11 +101,11 @@ As of December 8, 2026:
 | --- | --- |
 | Legacy production application | Operational |
 | Redesigned application | Development |
-| Automated regression tests | 626 passing |
-| End-to-end integration tests | 38 passing |
+| Automated regression tests | 652 passed on MacBook; Pi validation pending |
+| End-to-end integration tests | 42 passing |
 | Live development validation | Completed |
-| Telegram notifications | Planned |
-| Scheduled development execution | Pending |
+| Telegram notifications | Development validated; production activation pending |
+| Scheduled development execution | Operational |
 | Redesigned production deployment | Pending |
 | Independent external monitoring | Planned |
 
@@ -200,7 +201,7 @@ following accounts and services:
 | Weather service | Weather observations and API |
 | Squarespace | Public website and domain |
 | Google Workspace | Organizational email |
-| Telegram | Planned operational notifications |
+| Telegram | Camera failure and recovery notifications |
 | External monitor | Planned independent monitoring |
 
 Actual account owners, recovery methods,
@@ -591,11 +592,11 @@ capture or publication.
 
 ## 25. Telegram administration
 
-Telegram notifications are planned
-for Phase 7.
+Telegram notifications are implemented in the redesigned
+application. The Dog Park maintains a dedicated account,
+bot, and separate private development and production groups.
 
-Once implemented, the successor
-should understand:
+The successor should understand:
 
 - Bot ownership.
 - Bot token protection.
@@ -606,11 +607,15 @@ should understand:
 - Credential replacement procedures.
 - Notification failure handling.
 
-Do not assume that Telegram is an
-active operational dependency at
-the Phase 6 baseline.
+Development notification delivery has been validated.
+Production activation remains a separate deployment decision.
 
-Update this section after implementation.
+Verify the intended group, protect credentials, and confirm
+notification receipt following authorized configuration changes.
+
+Telegram delivery is not required for successful image
+publication. Independent monitoring is still needed for
+complete application or infrastructure outages.
 
 ## 26. Independent monitoring administration
 
@@ -965,7 +970,7 @@ Review the following Phase 6 issues:
 | Dependency vulnerabilities | Review pending |
 | Off-device recovery backups | Verification pending |
 | Complete restoration rehearsal | Pending |
-| Telegram notifications | Phase 7 |
+| Telegram notifications | Development validated; production activation pending |
 | Scheduled development validation | Phase 8 |
 | Redesigned production deployment | Phase 10 |
 | Visitor privacy improvements | Future development |

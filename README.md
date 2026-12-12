@@ -27,7 +27,7 @@ As of December 8, 2026:
   production-2026-12-03.
 - The develop branch contains the redesigned
   application validated during Phase 6.
-- The redesigned application has passed 626 automated
+- The redesigned application has passed 652 automated
   tests, including 38 end-to-end integration tests.
 - Live development validation has been completed on
   the park Raspberry Pi.
@@ -158,7 +158,7 @@ Sensitive files include:
 - .webcamData.json
 - .weatherStationData.json
 - AWS credentials
-- Future Telegram credentials
+- Telegram bot tokens and private destination identifiers
 
 Runtime state, generated images, logs, and Python
 virtual environments must also remain outside

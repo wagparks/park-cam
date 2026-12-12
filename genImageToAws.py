@@ -174,6 +174,7 @@ def main():
             if telegramConfig.get("enabled", False):
                 sender = partial(
                     send_telegram_alert,
+                    environment=config["environment"],
                     bot_token=telegramConfig["bot_token"],
                     chat_id=telegramConfig["chat_id"],
                 )

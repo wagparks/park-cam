@@ -570,18 +570,52 @@ class TestSubsystemValidation(unittest.TestCase):
         with self.assertRaisesRegex(ApplicationConfigurationError, "^Invalid Telegram failure threshold$"):
             self.validate()
 
-    def test_telegram_enable_is_limited_to_development(self):
+    def test_telegram_enabled_in_production(self):
         self.config["environment"] = "production"
         self.config["aws"].update(
             profile="test-production", bucket="whitefish-dog-park-cam",
             enabled=True,
         )
-        self.config["telegram"] = {"enabled": True}
+        self.config["telegram"] = {
+            "enabled": True,
+            "bot_token": "123:dummy_token",
+            "chat_id": "-100456",
+        }
+
         with patch("applicationConfig.BASE_DIRECTORY", Path("/test/park-cam")):
-            with self.assertRaisesRegex(
-                ApplicationConfigurationError, "limited to development"
-            ):
-                self.validate()
+            result = self.validate()
+
+        self.assertEqual(result["environment"], "production")
+        self.assertTrue(result["telegram"]["enabled"])
+        self.assertEqual(result["telegram"]["chat_id"], -100456)
+        self.assertEqual(result["telegram"]["failure_threshold"], 2)
+
+    def test_production_telegram_requires_credentials(self):
+        self.config["environment"] = "production"
+        self.config["aws"].update(
+            profile="test-production", bucket="whitefish-dog-park-cam",
+            enabled=True,
+        )
+
+        cases = (
+            (
+                {"enabled": True},
+                "^Invalid Telegram bot token$"
+            ),
+            (
+                {"enabled": True, "bot_token": "123:dummy_token"},
+                "^Invalid Telegram chat ID$"
+            ),
+        )
+
+        with patch("applicationConfig.BASE_DIRECTORY", Path("/test/park-cam")):
+            for settings, message in cases:
+                with self.subTest(message=message):
+                    self.config["telegram"] = settings
+                    with self.assertRaisesRegex(
+                        ApplicationConfigurationError, message
+                    ):
+                        self.validate()
 
     def test_invalid_telegram_enabled_setting(self):
         for value in (None, 0, 1, "false", []):

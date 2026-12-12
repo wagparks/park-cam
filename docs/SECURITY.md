@@ -69,7 +69,7 @@ does not automatically protect another.
 | Production IAM review | Pending |
 | Dependency security review | Pending |
 | Complete disaster recovery testing | Pending |
-| Telegram credential management | Phase 7 |
+| Telegram credential management | Private configuration implemented; organizational recovery pending |
 | Independent external monitoring | Planned |
 
 The Phase 6 validation is not a comprehensive
@@ -1026,11 +1026,11 @@ requires an ongoing maintenance plan.
 
 ## 39. Telegram notification security
 
-Telegram notifications are planned
-for Phase 7.
+Telegram notifications are implemented in the redesigned
+application.
 
-Protect future bot tokens and
-notification configuration.
+Protect bot tokens, private destination identifiers,
+and notification configuration.
 
 The notification implementation
 should:
@@ -1046,8 +1046,18 @@ should:
 A compromised bot token should be
 revoked and replaced.
 
-The Phase 6 application does not
-implement Telegram notifications.
+Use separate private development and production destinations.
+Verify the configured destination before enabling notifications.
+
+Environment-specific message prefixes are derived from the
+validated application environment. Prefixes do not establish
+destination authorization or prevent an incorrect chat ID.
+
+Never include bot tokens or private destination identifiers
+in tracked files or shared diagnostic output.
+
+Organizational credential recovery and a second authorized
+administrator remain outstanding handover requirements.
 
 ## 40. Independent monitoring security
 

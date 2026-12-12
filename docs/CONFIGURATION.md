@@ -355,25 +355,43 @@ independently of the optional weather overlay.
 
 ## 14. Telegram configuration
 
-Telegram alerts are disabled by default. Enable them only
-in the private development `config.json` after preparing a
-separate development Telegram destination.
+Telegram alerts are disabled by default. Either environment
+may explicitly enable notifications in its private `config.json`
+after verifying the intended Telegram destination.
+
+Use separate private groups:
+
+- Development: WAG Park - Development
+- Production: WAG Park - Production
+
+Production activation requires an explicit deployment decision
+and verification of the destination before scheduled execution.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `enabled` | `false` | Enables alerts in development |
-| `failure_threshold` | `2` | Consecutive failed attempts for an enabled camera |
+| `enabled` | `false` | Enables alerts in the configured environment |
+| `failure_threshold` | `2` | Consecutive unsuccessful cycles for an enabled camera |
 | `bot_token` | | Required when enabled. Keep it in private configuration |
-| `chat_id` | | Required when enabled. Use the numeric ID of the development chat |
+| `chat_id` | | Required when enabled. Use the numeric ID of the intended environment's chat |
 
-Development messages carry a `[DEVELOPMENT]` prefix. A recovery
-alert follows a previously confirmed failure alert. Retries are
-limited to known transient failures and respect Telegram's
-rate-limit delay. An uncertain delivery is recorded for review.
+Messages carry a `[DEVELOPMENT]` or `[PRODUCTION]` prefix
+derived from the validated application environment.
 
-Production configuration currently requires Telegram to stay
-disabled. Keep real tokens and chat IDs out of tracked files
-and shared diagnostics.
+A recovery alert follows a previously confirmed failure alert.
+Additional failures during an already reported incident do not
+generate another confirmed failure notification.
+
+Delivery attempts are limited to three per notification.
+Known retryable failures respect the applicable retry delay.
+An uncertain delivery is recorded for review and is not
+automatically resent. Exactly-once delivery is not guaranteed.
+
+Environment labeling does not independently verify that a
+configured chat ID belongs to the intended group. Verify
+destination routing before activation.
+
+Keep real tokens and chat IDs out of tracked files and
+shared diagnostics.
 
 ## 15. Camera configuration
 
@@ -588,7 +606,7 @@ For a local configuration:
 - Retain the development AWS profile and bucket.
 - Disable AWS publishing when not required.
 - Disable weather retrieval when not required.
-- Keep Telegram disabled outside approved development testing.
+- Enable Telegram only for approved development testing and verified destinations.
 - Keep application locking enabled.
 - Configure a locally installed font.
 - Use placeholder camera configuration for

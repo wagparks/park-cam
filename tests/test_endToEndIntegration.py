@@ -1207,7 +1207,9 @@ class TestEndToEndIntegration(unittest.TestCase):
             with self.assertRaises(CameraCaptureError):
                 genImageToAws.main()
         send.assert_called_once_with(
-            "east", AlertKind.FAILURE, bot_token="123:dummy_token", chat_id=-100123
+            "east", AlertKind.FAILURE,
+            environment="development",
+            bot_token="123:dummy_token", chat_id=-100123
         )
 
     def test_telegram_timeout_preserves_successful_aws_publication(self):

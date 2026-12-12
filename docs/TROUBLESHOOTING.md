@@ -355,7 +355,7 @@ camera capture begins, investigate:
 - Invalid runtime paths.
 - Missing font file.
 - Invalid AWS configuration.
-- Unsupported Telegram configuration.
+- Invalid Telegram configuration.
 - File permission errors.
 
 Inspect the development Python environment:
@@ -1225,12 +1225,27 @@ include intermittent east camera
 HTTP timeouts and the earlier
 Raspberry Pi connectivity failure.
 
-Future Telegram notifications and
-independent external monitoring
-should improve incident detection.
+Telegram failure and recovery notifications are implemented
+in the redesigned application.
 
-These capabilities remain pending
-at the Phase 6 baseline.
+If an expected notification is missing, verify:
+
+- Notifications are enabled for the intended environment.
+- The configured private destination is correct.
+- The camera has reached its consecutive failure threshold.
+- The persistent notification state and delivery status.
+- Internet connectivity and authorized bot access.
+
+A retryable delivery may be retried after its retry delay.
+An uncertain delivery is not automatically resent.
+Do not reset notification state merely to force another alert.
+
+Do not expose bot tokens or private destination identifiers
+when collecting diagnostic information.
+
+Independent external monitoring remains planned and is
+required to detect complete application or infrastructure
+outages.
 
 Update this guide as new failure
 modes and validated recovery
