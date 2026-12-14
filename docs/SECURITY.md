@@ -248,11 +248,11 @@ These counts reflect locally available
 Git references during the December 8,
 2026 inventory.
 
-The camera and weather configuration
-files remain present in:
-
-- The legacy production recovery tag.
-- The legacy production branch reference.
+The camera and weather configuration files remain in historical
+legacy commits, including the December 3 recovery tag. The
+December 14 legacy production checkpoint removed the weather
+credential file from the tracked tree and excluded it from Git.
+The historical camera credentials still require remediation.
 
 They are absent from the current
 development application tree.
@@ -290,6 +290,44 @@ there is evidence of active compromise.
 
 Coordinate changes to avoid unnecessary
 production interruption.
+
+### December 14, 2026 remediation checkpoint
+
+Production publishing moved from an AWS root access key to a
+restricted production IAM user. The root access key was
+permanently deleted in AWS and the obsolete default profile
+was removed from the Pi's local AWS credentials. Both restricted
+IAM identities authenticated successfully after cleanup, and
+both environments continued scheduled S3 publication.
+
+Production and development now use independent Tempest tokens
+for the same station. Both active credential files are outside
+Git and protected with mode 600. The original configuration
+backup is also protected with mode 600 and contains the retired
+token. See [rollback limitations](DEPLOYMENT.md#38-rollback-limitations)
+before restoring any credential-bearing backup.
+
+The original shared token still returned live data after it was
+removed from the Tempest interface. Independent API testing
+confirmed HTTP 401 at 12:14:54 MST. The cause of the delayed
+rejection remains unknown. Both replacement tokens returned
+HTTP 200 with fresh weather observations.
+
+Final validation at **12:43:24 MST was 30/30 PASS**. Scheduled
+development weather retrievals after the cutoff returned fresh
+API data. All six S3 publications were fresh and passed after
+the cutoff. Visual checks passed for all four production and
+development camera images and weather overlays. Repository and
+scheduler integrity and Pi health checks passed. The credential
+scan found zero replacement-token matches across 35,217 lines
+(33,763 application log lines and 1,454 accessible journal
+lines). Scan coverage was limited to those records.
+
+Legacy application source and both schedules were unchanged.
+Historical Git exposure, current camera credentials, the shared
+Linux account, and the outstanding encrypted microSD backup
+remain relevant to deployment readiness. See the
+[Phase 10 readiness plan](ROADMAP.md#22-phase-10-deployment-readiness).
 
 ## 13. Git history remediation
 
@@ -731,8 +769,24 @@ accounts.
 Review default accounts and unused
 credentials.
 
-Coordinate camera credential rotation
-across production and development.
+Coordinate camera credential rotation across production and
+development. The pavilion mounts are too high for volunteers
+to assume safe recovery access. Password changes use the camera's
+local browser interface, and app-based password changes are
+unavailable. Confirm model-specific management and recovery
+capabilities before any change. Prefer a separate restricted
+snapshot account where supported, retain protected administrator
+access, and still rotate any exposed administrator credential.
+
+Attempt rotation only on site with verified administrator access
+and a recovery procedure the team can safely carry out. Work on
+one camera at a time, starting with North. Verify fresh browser
+authentication and scheduled captures and publications in both
+environments before considering East. Stop on any authentication
+or recovery uncertainty. A factory reset requires safe physical
+access. If recovery confidence is insufficient, defer rotation
+to the proposed spring flagpole relocation and follow the
+[exposure and approval criteria](ROADMAP.md#22-phase-10-deployment-readiness).
 
 Do not include camera passwords in
 command arguments or shared diagnostic
@@ -1179,7 +1233,7 @@ administrator succession procedure.
 | High | Assess historical credential exposure |
 | High | Rotate affected valid credentials |
 | High | Verify repository visibility and access |
-| High | Review production IAM permissions |
+| High | Reverify restricted production IAM permissions before cutover |
 | High | Establish protected recovery backups |
 | Medium | Restrict local development permissions |
 | Medium | Review dependency vulnerabilities |

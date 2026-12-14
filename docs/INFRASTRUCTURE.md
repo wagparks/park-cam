@@ -215,13 +215,16 @@ Current branch responsibilities:
 | develop | Redesigned application |
 | main | Historical initial implementation |
 
-The existing production baseline is tagged:
+The historical December 3 production recovery baseline is tagged:
 
     production-2026-12-03
 
 The corresponding commit is:
 
     14a3bf1
+
+See [Deployment](DEPLOYMENT.md#3-current-release-baseline) for
+the current production and development HEADs.
 
 The Phase 6 application validation baseline is:
 
@@ -302,6 +305,14 @@ interfaces directly to the public internet.
 
 HTTP Digest authentication does not encrypt
 the complete HTTP connection.
+
+The existing pavilion mounts limit safe volunteer access for
+physical recovery. The proposed spring flagpole installation
+should provide safe, repeatable access for authorized camera
+maintenance and recovery, including credential rotation and
+physical reset when required. Verify the access method before
+selecting the mount. See [camera authentication](SECURITY.md#27-camera-authentication)
+for the current rotation constraints.
 
 ## 12. Ethernet and PoE switch
 
@@ -589,8 +600,11 @@ deny access to the production bucket.
 The development profile must not be used
 for production publishing.
 
-The actual production AWS identity and profile
-must be verified during deployment preparation.
+Legacy production uses a restricted IAM identity. The AWS root
+access key was deleted and the obsolete local default profile
+removed on December 14. Reverify the intended production
+identity and permissions during cutover preparation. See the
+[remediation checkpoint](SECURITY.md#december-14-2026-remediation-checkpoint).
 
 AWS credentials are maintained outside Git.
 

@@ -2,7 +2,7 @@
 
 Whitefish Dog Park Webcam System
 
-Roadmap baseline: December 8, 2026
+Roadmap baseline: December 14, 2026
 
 ## 1. Purpose
 
@@ -37,8 +37,11 @@ continuity take precedence over optional visual enhancements.
 
 ## 3. Current Development Baseline
 
-The validated executable development baseline is commit
-9b4dc72, completing Phase 6I end-to-end integration testing.
+At the December 14 security checkpoint, development HEAD was
+`be500574fe96cdfb6d9895eafcec94fc08a83782`.
+
+The Phase 6I executable baseline was commit 9b4dc72,
+completing end-to-end integration testing.
 
 Subsequent Phase 6J work validated the development application
 on the park Raspberry Pi.
@@ -72,7 +75,11 @@ during Phase 6K.10, not by this document.
 The existing production implementation remains associated
 with the northCamera branch and the production-2026-12-03 tag.
 
-The recorded production baseline commit is 14a3bf1.
+The December 14 legacy production HEAD is
+`c4366159aa513e24ae787d4c49bdff9e66cd6215`. The earlier
+December 3 tag remains a historical recovery reference. See
+[Deployment](DEPLOYMENT.md#3-current-release-baseline) for the
+baseline and credential-aware rollback requirements.
 
 Development validation does not constitute production
 deployment or authorization to modify production equipment.
@@ -80,9 +87,6 @@ deployment or authorization to modify production equipment.
 The legacy production application remains separate from
 the redesigned development application until an approved
 cutover is completed.
-
-See [Deployment](DEPLOYMENT.md) for the proposed migration
-and rollback procedures.
 
 ## 5. Milestone Overview
 
@@ -597,6 +601,25 @@ Security issues must be evaluated according to their risk.
 Potentially exposed credentials must not remain active
 solely because deployment has not yet occurred.
 
+### December 14–18 readiness plan
+
+| Day | Activity |
+| --- | --- |
+| Monday, Dec 14 | AWS and Tempest remediation complete. [Final validation](SECURITY.md#december-14-2026-remediation-checkpoint) was 30/30 PASS. |
+| Tuesday, Dec 15 | Read-only camera research. Identify exact Amcrest models and firmware, confirm Digest authentication, consult model-specific manuals, and assess local account and snapshot permissions, password rules, lockout, configuration export and recovery. Review camera reachability, port forwarding, UPnP, Amcrest remote access and GitHub visibility and access. Prepare a rotation and validation procedure without changing camera settings or credentials. |
+| Wednesday, Dec 16 | Review operational stability and exposure findings, and prepare for microSD backup and recovery. |
+| Thursday, Dec 17 | On site, create and verify a protected, encrypted microSD backup and install and test remote power recovery. Attempt camera rotation only if local access and safe recovery are established. Otherwise defer to the proposed spring flagpole relocation. |
+| Friday, Dec 18 | Provisional production go/no-go. Review exposure findings, camera health, backup and rollback readiness and the other Phase 10 prerequisites. |
+
+If camera rotation is deferred, document the exposure assessment,
+remaining risk, any interim controls and the spring follow-up.
+Proceed with Friday cutover only if the assessment supports
+deferral and the responsible deployment approver explicitly
+accepts the residual risk. Unresolved camera authentication,
+unacceptable or insufficiently assessed exposure, or missing
+approval means no-go. See the
+[camera rotation procedure](SECURITY.md#27-camera-authentication).
+
 ## 23. Phase 10: Staged Installation
 
 The proposed deployment approach uses a staged replacement
@@ -647,6 +670,9 @@ cannot meet agreed production acceptance requirements.
 
 The rollback procedure must restore the appropriate
 legacy installation, configuration, launcher, and schedule.
+Validate currently authorized credentials before resuming legacy
+execution. See [rollback limitations](DEPLOYMENT.md#38-rollback-limitations)
+for credential-bearing backups.
 
 Stop replacement application execution before restoring
 legacy operation.
@@ -1026,12 +1052,11 @@ Security work remains independent of feature development.
 
 Outstanding items include:
 
-- Assess historical private configuration exposure in Git.
-- Determine whether historically stored credentials remain valid.
-- Determine repository access and exposure scope.
-- Rotate or revoke affected credentials as appropriate.
+- Assess repository access, historical exposure and remaining valid
+  camera credentials under the [Phase 10 readiness plan](#22-phase-10-deployment-readiness).
+- Review Git history remediation after addressing active credentials.
 - Review current private file permissions.
-- Verify production AWS identity and least-privilege permissions.
+- Reverify the restricted production AWS identity and permissions before cutover.
 - Review public S3 access requirements.
 - Review dependency security and supported software versions.
 - Establish protected off-device backup procedures.
@@ -1059,7 +1084,9 @@ initial production deployment.
 
 Potential work includes:
 
-- Remote power recovery capability.
+- Remote power recovery under the [Phase 10 readiness plan](#22-phase-10-deployment-readiness).
+- Proposed spring flagpole camera relocation with safe physical access
+  for authorized maintenance, credential rotation, and recovery.
 - Network and equipment monitoring.
 - Improved backup and restoration automation.
 - Review of Raspberry Pi operating system upgrade options.

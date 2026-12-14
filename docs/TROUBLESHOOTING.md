@@ -115,7 +115,7 @@ Current legacy production:
 
 - Directory: park-cam
 - Branch: northCamera
-- Baseline commit: 14a3bf1
+- Expected HEAD: see [current release baseline](DEPLOYMENT.md#3-current-release-baseline)
 
 Current redesigned development:
 

@@ -38,14 +38,15 @@ completing a deployment on a particular date.
 
 ## 3. Current release baseline
 
-As of December 12, 2026:
+As of December 14, 2026:
 
 | Component | Baseline |
 | --- | --- |
 | Legacy production branch | northCamera |
-| Legacy production commit | 14a3bf1 |
+| Legacy production HEAD | c4366159aa513e24ae787d4c49bdff9e66cd6215 |
 | Legacy production tag | production-2026-12-03 |
 | Development branch | develop |
+| Development HEAD | be500574fe96cdfb6d9895eafcec94fc08a83782 |
 | Phase 6 application commit | 9b4dc72 |
 | Phase 8F validated application commit | 387b000 |
 | Automated regression tests | 652 passed on MacBook and Raspberry Pi |
@@ -54,6 +55,12 @@ As of December 12, 2026:
 | Telegram routing validation | Both destinations confirmed; iPhone receipt verified |
 | Production Telegram activation | Pending production configuration |
 | Production deployment | Pending |
+
+The legacy production HEAD records the December 14 credential
+protection checkpoint. The December 3 tag remains a historical
+recovery reference. Legacy application source and both cron
+schedules were unchanged during the remediation. See the
+[security validation record](SECURITY.md#december-14-2026-remediation-checkpoint).
 
 The Phase 6 application baseline is not
 necessarily the final production release.
@@ -96,6 +103,8 @@ Before approving the initial production release:
 - Confirm the production Python environment.
 - Establish an authorized maintenance window.
 - Establish a practical rollback procedure.
+- Apply the [Phase 10 exposure and approval criteria](ROADMAP.md#22-phase-10-deployment-readiness)
+  before approving cutover with outstanding camera credential exposure.
 
 The unresolved east camera timeout investigation
 must be considered during release approval.
@@ -326,9 +335,10 @@ exercise remains an outstanding improvement.
 
 ## 14. Previously tracked operational files
 
-The legacy production repository contains
-operational files that are no longer tracked
-in the redesigned application.
+Historical legacy production commits contain operational
+files that are no longer tracked in the redesigned application.
+The December 14 legacy production checkpoint also stopped
+tracking the weather credential file.
 
 Important examples include:
 
@@ -979,7 +989,9 @@ If rollback is required:
 4. Preserve the failed release directory.
 5. Restore the legacy production directory
    to its original location.
-6. Restore the original launcher.
+6. Restore the original launcher and verify the restored
+   configuration uses current authorized credentials before
+   enabling scheduled execution.
 7. Verify the original Python environment.
 8. Restore the original scheduler configuration.
 9. Verify legacy production execution.
@@ -1009,6 +1021,19 @@ does not automatically restore:
 - Hardware configuration changes.
 - External website changes.
 
+Never restore credential-bearing backups or historical Git
+versions unchanged if they contain revoked credentials. Before
+running restored code or enabling cron, replace revoked or
+superseded secrets with current authorized production credentials.
+Use the production Tempest token and restricted production AWS
+profile. Keep the deleted AWS root key and obsolete default
+profile out of the restored configuration. Verify current camera
+authentication, live weather retrieval and publication with the
+restricted AWS identity. Apply the same checks to a restored
+microSD image and keep restored credential files protected and
+outside Git. If the authorized credentials cannot be recovered
+and validated, keep the restored schedule suspended.
+
 Production S3 versioning was observed
 to be disabled during Phase 6.
 
@@ -1029,7 +1054,7 @@ After rollback, confirm:
 
 - Original production directory restored.
 - Expected legacy Git commit present.
-- Original operational configuration available.
+- Protected operational configuration uses current authorized credentials.
 - Original launcher restored.
 - Expected scheduler active.
 - Legacy application executes successfully.

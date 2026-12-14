@@ -44,7 +44,7 @@ As of December 12, 2026:
 | --- | --- |
 | Legacy production application | Operational |
 | Production branch | northCamera |
-| Production commit | 14a3bf1 |
+| Production HEAD | See [current release baseline](DEPLOYMENT.md#3-current-release-baseline) |
 | Production schedule | Every five minutes |
 | Redesigned application | Development validated |
 | Development branch | develop |
