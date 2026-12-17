@@ -407,3 +407,17 @@ activity.
 - [Security](SECURITY.md)
 - [Handover](HANDOVER.md)
 - [Roadmap](ROADMAP.md)
+
+## Raspberry Pi Maintenance Controller
+
+The read-only maintenance controller currently provides
+version reporting and Linux system health collection.
+
+See [Maintenance Controller](MAINTENANCE.md) for the
+command interface, JSON response protocol, exit codes,
+health metrics, safety boundaries, and regression tests.
+
+On macOS, the version command is supported directly.
+The health command intentionally returns an unsupported
+platform response. Linux health collection is covered by
+simulated regression tests.
