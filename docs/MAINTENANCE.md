@@ -333,3 +333,329 @@ the controller foundation.
 - [Security](SECURITY.md)
 - [Troubleshooting](TROUBLESHOOTING.md)
 - [Roadmap](ROADMAP.md)
+
+## Application Status Inspection (v0.2.0)
+
+Controller version 0.2.0 implements three read-only commands:
+
+- `version`: controller and response protocol information.
+- `health`: Linux system health observations.
+- `status`: production and development application observations.
+
+This section supersedes earlier descriptions of version 0.1.0
+and statements identifying `status` as an unimplemented command.
+Earlier version examples are historical illustrations.
+
+The `validate` command and maintenance lifecycle operations
+remain unimplemented.
+
+### Running the status command
+
+On a supported Linux system, from the controller checkout:
+
+~~~bash
+.venv/bin/python -m utilities.raspberrypi.maintenance status
+~~~
+
+The controller uses its private maintenance configuration
+at `utilities/raspberrypi/config/config.json`.
+
+The maintenance configuration must satisfy the existing
+schema, ownership, permission and path isolation requirements.
+
+The public configuration example is not a substitute for
+the private runtime configuration.
+
+The status command does not accept an arbitrary configuration
+path or application command through the command line.
+
+On macOS, the status command returns exit code 4 with
+the `UNSUPPORTED_PLATFORM` error code.
+
+### Response protocol
+
+The existing response schema version remains 1.
+
+A successful response contains independent production
+and development observations under `data.applications`.
+
+Each application record contains:
+
+| Field | Purpose |
+| --- | --- |
+| `directory` | Application directory availability |
+| `configuration` | Basic JSON and environment identity inspection |
+| `python` | Expected virtual environment interpreter availability |
+| `repository` | Local Git branch and commit observations |
+| `locking` | Explicit locking configuration and kernel observations |
+| `scheduler` | Scheduler script and current user cron observations |
+
+The maintenance lifecycle is represented by
+`data.maintenance.status = "not_implemented"`.
+
+A successful response means the controller completed
+its collection operation. It does not mean that either
+application is healthy, operational or ready for deployment.
+
+Missing or unavailable individual observations can appear
+in a successful response.
+
+Invalid maintenance configuration produces exit code 3
+and `CONFIGURATION_ERROR`.
+
+Unexpected operational errors produce exit code 1
+and `OPERATIONAL_ERROR`.
+
+### Directory and Python inspection
+
+Directory inspection reports the configured application path
+and an availability status.
+
+Possible directory and interpreter statuses include:
+
+- `available`
+- `missing`
+- `inaccessible`
+- `invalid`
+- `unknown`
+
+Python inspection checks the expected `.venv/bin/python`
+path for an executable regular file.
+
+Virtual environment interpreter symlinks are supported.
+
+The interpreter is not executed. Availability does not
+establish its Python version, dependency compatibility,
+virtual environment integrity or ability to run the application.
+
+Legacy applications using a different interpreter location
+may report the expected interpreter as missing.
+
+### Basic application configuration inspection
+
+Each application configuration is read once per application
+status collection.
+
+The same parsed configuration snapshot is used for
+environment identity and locking observations.
+
+The reader accepts regular JSON files up to 1 MiB.
+It uses read-only, nonblocking file access and refuses
+final-component symbolic links at the point of opening.
+
+Duplicate JSON keys, nonstandard JSON constants,
+invalid encoding and malformed JSON are rejected.
+
+Application configuration inspection reports only:
+
+- Availability or validity status.
+- Recognized environment identity.
+- Whether the declared environment matches the expected one.
+- Validation scope.
+
+Validation scope is `basic` or `none`.
+
+Basic validation is not equivalent to the application's
+full configuration validator.
+
+The status collector does not import or execute either
+target application's configuration validation code.
+
+Legacy configurations without a recognized environment
+declaration are reported as invalid for this inspection.
+
+Missing, malformed or environment-mismatched configurations
+prevent lock inspection.
+
+Raw configuration contents and credential fields are not
+included in the response.
+
+The legacy application configuration reader does not impose
+the private maintenance configuration's exact 0600 mode
+requirement.
+
+### Git repository inspection
+
+Repository inspection uses local Git metadata to observe
+the branch and full commit identifier.
+
+A detached HEAD is represented by a null branch value.
+
+The controller checks the repository root before reporting
+repository identity.
+
+Git commands use fixed argument lists, disabled terminal
+prompts, disabled optional locks and a five-second timeout
+per invocation.
+
+Inherited Git environment overrides are removed.
+
+The controller does not fetch, pull, push, checkout,
+reset or otherwise intentionally modify the repository.
+
+Repository observations do not establish working tree
+cleanliness, remote synchronization, branch authorization
+or deployment suitability.
+
+Branch and commit observations can change concurrently.
+
+### Lock inspection
+
+The controller does not acquire application locks.
+
+It inspects explicitly declared locking configuration
+and observes Linux kernel lock records in `/proc/locks`.
+
+The default lock path is `runtime/park-cam.lock` when
+locking is explicitly enabled and no path is supplied.
+
+Possible lock observations are:
+
+| Status | Meaning |
+| --- | --- |
+| `disabled` | Locking explicitly disabled |
+| `missing` | Configured lock file not found |
+| `held` | Matching exclusive FLOCK record observed |
+| `not_observed` | No matching exclusive FLOCK record observed |
+| `unknown` | Insufficient or ambiguous information |
+| `invalid` | Invalid locking configuration or file type |
+
+The collector matches filesystem device and inode identity
+and checks for identity changes during observation.
+
+Blocked lock requests are not counted as held locks.
+
+Kernel lock data is limited to 4 MiB.
+
+A lock file's existence does not establish lock ownership.
+An absent kernel record does not establish that an
+application is idle.
+
+The kernel view can be affected by process namespaces,
+permissions, concurrent changes and parser limitations.
+
+Final-component lock symlinks are rejected when detected,
+but path checks are not an atomic filesystem security boundary.
+
+The collector does not create, delete, open for writing,
+acquire or release application lock files.
+
+### Scheduler inspection
+
+Scheduler inspection separately reports script availability
+and recognized scheduling references.
+
+The configured scheduler paths come from the private
+maintenance configuration.
+
+The collector reads the current user's crontab once
+and shares that snapshot between both environments.
+
+The only crontab operation is a fixed-argument invocation
+of `crontab -l`, with a five-second timeout.
+
+Crontab output is subject to a 1 MiB acceptance limit
+after subprocess capture.
+
+The scheduler response contains:
+
+- `script_status`
+- `schedule_status`
+- `matching_entries`
+
+Schedule status values are:
+
+| Status | Meaning |
+| --- | --- |
+| `configured` | At least one recognized invocation |
+| `not_observed` | No recognized invocation in the inspected snapshot |
+| `unknown` | Unavailable or ambiguous scheduling information |
+
+The matching entry count represents recognized invocations,
+not necessarily every possible invocation.
+
+Direct absolute-path invocations and selected explicit
+shell invocations are recognized.
+
+Complex shell syntax, redirections, variable expansion,
+relative paths and unsupported cron syntax may produce
+unknown observations.
+
+Indirect invocations through other absolute-path executables
+may not be recognized.
+
+The parser does not fully validate cron timing expressions.
+
+Only the current user's crontab is inspected.
+System crontabs, other users' crontabs and systemd timers
+are outside the current implementation.
+
+A configured entry does not establish that the cron daemon
+is running or that scheduled executions succeed.
+
+A missing script may still have a configured schedule.
+
+Raw crontab contents are not returned.
+
+### Safety boundaries
+
+The status command is diagnostic only.
+
+It does not:
+
+- Start or stop either application.
+- Execute scheduler scripts or target Python interpreters.
+- Modify crontabs.
+- Acquire application locks.
+- Create maintenance state.
+- Contact cameras or AWS services.
+- Authorize maintenance or deployment operations.
+
+Production and development may share physical camera
+resources even when their application locks are independent.
+
+All observations are point-in-time and are not an atomic
+snapshot of the complete system.
+
+Normal filesystem access may update operating system
+access metadata. Read-only refers to the absence of
+intentional application or scheduler state changes.
+
+### Development validation checkpoint
+
+As of December 17, 2026, the permanent regression suite
+contains 973 passing tests on Apple Silicon macOS using
+Python 3.11.18.
+
+The status milestone adds 129 permanent tests:
+
+- 12 status controller tests.
+- 34 lock inspection tests.
+- 36 scheduler inspection tests.
+- 47 application status tests.
+
+Kernel lock and crontab behavior are tested using synthetic
+data and mocked operations.
+
+Local Git inspection is also tested against temporary
+repositories.
+
+Actual Raspberry Pi behavior, SSH operator integration
+and GitHub workflow execution remain to be validated.
+
+### Future hardening and capabilities
+
+Before enabling maintenance operations:
+
+- Validate real Raspberry Pi lock and scheduler observations.
+- Verify production and development configuration compatibility.
+- Strengthen kernel record and cron parsing where necessary.
+- Review path resolution and concurrent filesystem changes.
+- Review response serialization failure handling.
+- Implement the macOS SSH operator interface.
+- Implement full application validation.
+- Design and test coordinated scheduler suspension and draining.
+- Implement persistent maintenance state and recovery.
+- Implement overdue maintenance monitoring.
+
+No status observation alone authorizes these operations.

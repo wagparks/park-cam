@@ -421,3 +421,42 @@ On macOS, the version command is supported directly.
 The health command intentionally returns an unsupported
 platform response. Linux health collection is covered by
 simulated regression tests.
+
+## Application Status Inspection (v0.2.0)
+
+The Raspberry Pi maintenance controller now supports
+`version`, `health` and `status`.
+
+See [MAINTENANCE.md](MAINTENANCE.md) for the response
+protocol, observation semantics and safety boundaries.
+
+The status implementation is divided into:
+
+- `utilities/raspberrypi/application_status.py`
+- `utilities/raspberrypi/lock_status.py`
+- `utilities/raspberrypi/scheduler_status.py`
+
+Permanent regression coverage includes:
+
+- `tests/test_statusController.py`
+- `tests/test_applicationStatus.py`
+- `tests/test_lockStatus.py`
+- `tests/test_schedulerStatus.py`
+
+Run the complete regression suite from the repository root:
+
+~~~bash
+.venv/bin/python -B -m unittest discover -s tests -q
+~~~
+
+The December 17, 2026 development checkpoint contains
+973 passing permanent regression tests.
+
+Application status collection is Linux-only.
+macOS development tests use synthetic kernel records,
+mocked crontab access and temporary Git repositories.
+
+Do not interpret a successful status response as permission
+to perform deployment or maintenance operations.
+
+Actual Raspberry Pi validation remains pending.

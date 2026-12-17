@@ -252,7 +252,7 @@ class TestMaintenanceController(unittest.TestCase):
 
         self.assertEqual(
             data["supported_commands"],
-            ["version", "health"],
+            ["version", "health", "status"],
         )
 
     def test_version_does_not_collect_health(self):
@@ -388,7 +388,6 @@ class TestMaintenanceController(unittest.TestCase):
 
     def test_unimplemented_commands_rejected(self):
         for command in (
-            "status",
             "validate",
             "enter",
             "extend",

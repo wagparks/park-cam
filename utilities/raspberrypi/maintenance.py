@@ -14,6 +14,14 @@ import sys
 
 from datetime import datetime, timezone
 
+from utilities.configuration import (
+    UtilityConfigurationError,
+)
+
+from utilities.raspberrypi.application_status import (
+    collect_application_status,
+)
+
 from utilities.raspberrypi.system_health import (
     UnsupportedPlatformError,
     collect_system_health,
@@ -21,7 +29,7 @@ from utilities.raspberrypi.system_health import (
 
 
 RESPONSE_SCHEMA_VERSION = 1
-CONTROLLER_VERSION = "0.1.0"
+CONTROLLER_VERSION = "0.2.0"
 
 EXIT_SUCCESS = 0
 EXIT_OPERATIONAL_ERROR = 1
@@ -91,7 +99,7 @@ def version_command():
         "python_version": platform.python_version(),
         "platform": platform.system(),
         "architecture": platform.machine(),
-        "supported_commands": ["version", "health"],
+        "supported_commands": ["version", "health", "status"],
     }
 
 
@@ -119,6 +127,12 @@ def build_parser():
     subparsers.add_parser(
         "health",
         help="Report read-only Linux system health",
+        allow_abbrev=False,
+    )
+
+    subparsers.add_parser(
+        "status",
+        help="Report read-only application status",
         allow_abbrev=False,
     )
 
@@ -151,6 +165,8 @@ def main(argv=None):
             data = version_command()
         elif command == "health":
             data = collect_system_health()
+        elif command == "status":
+            data = collect_application_status()
         else:
             write_response(
                 build_response(
@@ -163,6 +179,21 @@ def main(argv=None):
             )
             return EXIT_INVALID_ARGUMENTS
 
+    except UtilityConfigurationError:
+        write_response(
+            build_response(
+                command,
+                error={
+                    "code": "CONFIGURATION_ERROR",
+                    "message": (
+                        "Unable to load valid maintenance "
+                        "configuration"
+                    ),
+                },
+            )
+        )
+        return EXIT_CONFIGURATION_ERROR
+
     except UnsupportedPlatformError:
         write_response(
             build_response(
@@ -172,6 +203,9 @@ def main(argv=None):
                     "message": (
                         "Linux is required for system "
                         "health reporting"
+                        if command == "health"
+                        else "Linux is required for "
+                        "application status"
                     ),
                 },
             )
