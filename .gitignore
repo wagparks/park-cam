@@ -22,3 +22,7 @@ lastImage.txt
 # Runtime data and logs
 runtime/
 logs/
+
+# Private service configuration
+.telegramData.json
+config/aws/

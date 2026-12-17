@@ -1,0 +1,14 @@
+{
+    "schema_version": 1,
+    "ssh": {
+        "destination": "wagpark",
+        "connect_timeout_seconds": 10,
+        "server_alive_interval_seconds": 30,
+        "server_alive_count_max": 3
+    },
+    "remote": {
+        "application_directory": "~/park-cam-dev",
+        "python": ".venv/bin/python",
+        "controller_module": "utilities.raspberrypi.maintenance"
+    }
+}

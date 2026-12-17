@@ -1,0 +1,6 @@
+# Raspberry Pi maintenance utilities.
+# Python 3.11.x required.
+#
+# No additional third-party Python dependencies currently required.
+# Application dependencies are declared in the repository root.
+# Review this file when adding maintenance integrations.

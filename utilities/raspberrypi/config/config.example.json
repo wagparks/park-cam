@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "maintenance": {
+    "state_directory": "~/.local/state/park-cam/maintenance",
+    "default_duration_minutes": 30,
+    "maximum_duration_minutes": 240,
+    "drain_timeout_seconds": 180,
+    "validation_timeout_seconds": 1500,
+    "overdue_check_interval_minutes": 5
+  },
+  "applications": {
+    "production": {
+      "directory": "~/park-cam",
+      "configuration": "config.json",
+      "scheduler_command": "~/snapshot.sh"
+    },
+    "development": {
+      "directory": "~/park-cam-dev",
+      "configuration": "config.json",
+      "scheduler_command": "~/park-cam-dev/runtime/phase8-scheduled-run.sh"
+    }
+  }
+}

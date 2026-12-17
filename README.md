@@ -71,6 +71,7 @@ part of the Phase 6 handover and maintenance effort.
 
 | Document | Purpose |
 | --- | --- |
+| [Development](docs/DEVELOPMENT.md) | Developer onboarding and macOS environment setup |
 | [Architecture](docs/ARCHITECTURE.md) | Application design and data flow |
 | [Configuration](docs/CONFIGURATION.md) | Configuration settings and camera management |
 | [Infrastructure](docs/INFRASTRUCTURE.md) | Hardware, networking and cloud services |

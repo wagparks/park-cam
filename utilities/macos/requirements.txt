@@ -1,0 +1,5 @@
+# macOS operator utilities.
+# Python 3.11.x required.
+#
+# No third-party Python dependencies currently required.
+# Git, OpenSSH and remote connectivity are checked separately.

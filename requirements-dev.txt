@@ -1,0 +1,6 @@
+# Python 3.11.x development environment.
+# Install using the project virtual environment.
+#
+# Automated tests currently use the Python standard library.
+
+-r requirements.txt
