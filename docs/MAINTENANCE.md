@@ -659,3 +659,531 @@ Before enabling maintenance operations:
 - Implement overdue maintenance monitoring.
 
 No status observation alone authorizes these operations.
+
+---
+
+## macOS Remote Maintenance Operator (v0.1.0)
+
+### Purpose and Implementation Status
+
+The macOS operator provides a read-only interface to the Raspberry Pi
+maintenance controller through native OpenSSH.
+
+It is intended for interactive administration from the MacBook and
+Mac mini, and as a foundation for future automated monitoring.
+
+| Component | Version |
+|---|---|
+| Raspberry Pi maintenance controller | 0.2.0 |
+| Controller response schema | 1 |
+| macOS operator | 0.1.0 |
+| Operator error schema | 1 |
+
+Implementation and local regression validation were completed on
+December 18, 2026.
+
+Live Raspberry Pi integration and Mac mini deployment remain pending.
+Local test success does not establish production connectivity or
+production configuration compatibility.
+
+### Supported Commands
+
+| Command | Purpose |
+|---|---|
+| `version` | Inspect remote controller version and capabilities |
+| `health` | Collect remote system health information |
+| `status` | Inspect production and development application status |
+
+All three commands are read-only.
+
+The operator does not implement maintenance entry, extension,
+exit, recovery, deployment, application restart, scheduler changes,
+camera configuration changes, or operating system updates.
+
+A successful response means that the requested inspection completed.
+It does not necessarily mean that the Raspberry Pi or application
+is healthy.
+
+### Architecture
+
+```text
+MacBook / Mac mini
+        |
+        | Bash convenience script (optional)
+        v
+macOS Python operator
+        |
+        | Private operator configuration
+        | Native OpenSSH transport
+        | Existing Tailscale connectivity
+        v
+Raspberry Pi maintenance controller
+        |
+        | Read-only inspection
+        v
+Structured JSON response
+        |
+        | Bounded transport capture
+        | Strict response validation
+        v
+Operator stdout / stderr / exit status
+```
+
+The implementation is divided into the following components:
+
+| File | Responsibility |
+|---|---|
+| `utilities/macos/operator_config.py` | Private configuration validation |
+| `utilities/macos/ssh_transport.py` | SSH command construction and bounded execution |
+| `utilities/macos/controller_response.py` | Controller response validation |
+| `utilities/macos/operator.py` | Operator CLI and error handling |
+| `utilities/macos/operator-common.sh` | Shared convenience-script implementation |
+| `utilities/macos/park-version.sh` | Version convenience command |
+| `utilities/macos/park-health.sh` | Health convenience command |
+| `utilities/macos/park-status.sh` | Status convenience command |
+
+### Prerequisites
+
+The operator requires:
+
+- A configured local project checkout.
+- The project Python 3.11 virtual environment.
+- Native macOS OpenSSH at `/usr/bin/ssh`.
+- Working Tailscale connectivity to the Raspberry Pi.
+- A trusted SSH host key.
+- Working noninteractive SSH authentication.
+- A valid private macOS operator configuration.
+- A compatible maintenance controller installed on the Raspberry Pi.
+
+The convenience scripts use the Bash version supplied by macOS.
+
+No additional third-party Python packages, Homebrew packages, or
+`jq` installation are required by the operator.
+
+The existing application development environment remains required.
+
+### Private Operator Configuration
+
+The default private configuration is:
+
+```text
+utilities/macos/config/config.json
+```
+
+The tracked configuration example is:
+
+```text
+utilities/macos/config/config.example.json
+```
+
+The example describes the supported configuration structure.
+
+The private configuration must:
+
+- Use schema version 1.
+- Be owned by the current operating-system user.
+- Have file permissions `0600`.
+- Be a regular file, not a symbolic link.
+- Remain excluded from Git.
+- Contain the correct SSH destination and remote application paths.
+
+Do not commit private configuration files, SSH credentials,
+private keys, or camera credentials.
+
+The SSH destination may use an existing SSH host alias.
+
+The remote application directory and Python interpreter must
+identify the intended Raspberry Pi development installation.
+
+The configured controller module is restricted to:
+
+```text
+utilities.raspberrypi.maintenance
+```
+
+Alternate configuration paths must be absolute.
+
+The operator does not create SSH keys, enroll Tailscale devices,
+accept new SSH host keys, or modify SSH configuration.
+
+### Direct Python Interface
+
+From the project root:
+
+```bash
+.venv/bin/python -B -m utilities.macos.operator --help
+
+.venv/bin/python -B -m utilities.macos.operator version
+
+.venv/bin/python -B -m utilities.macos.operator health
+
+.venv/bin/python -B -m utilities.macos.operator status
+```
+
+An alternate private configuration can be selected with:
+
+```bash
+.venv/bin/python -B -m utilities.macos.operator \
+    status --config /absolute/path/to/operator-config.json
+```
+
+Except for help and local argument validation, these commands
+are intended to initiate remote SSH operations.
+
+Do not execute remote commands until the integration prerequisites
+have been reviewed.
+
+### Bash Convenience Commands
+
+The convenience scripts provide a human-friendly interface:
+
+```bash
+./utilities/macos/park-version.sh
+
+./utilities/macos/park-health.sh
+
+./utilities/macos/park-status.sh
+```
+
+By default, successful controller responses and structured remote
+failure responses are formatted using Python's standard library:
+
+```bash
+python -m json.tool
+```
+
+The scripts locate the project virtual environment automatically.
+Manual virtual-environment activation is not required.
+
+They can be invoked using their absolute paths from another
+working directory.
+
+For machine consumption, use the `--raw` option:
+
+```bash
+./utilities/macos/park-health.sh --raw
+
+./utilities/macos/park-status.sh --raw
+```
+
+Raw mode directly executes the Python operator and preserves
+its compact JSON output and exit status.
+
+Alternate configuration:
+
+```bash
+./utilities/macos/park-status.sh \
+    --config /absolute/path/to/operator-config.json
+```
+
+Local help does not require SSH connectivity:
+
+```bash
+./utilities/macos/park-health.sh --help
+```
+
+The scripts do not modify shell startup files or install global
+commands.
+
+### SSH Transport Security
+
+The operator uses native OpenSSH without invoking a local shell
+for SSH command execution.
+
+The transport applies the following controls:
+
+- Noninteractive authentication.
+- Strict SSH host-key verification.
+- One connection attempt.
+- No automatic retry.
+- No pseudo-terminal allocation.
+- No agent forwarding.
+- No X11 forwarding.
+- No configured port forwarding.
+- No SSH connection multiplexing.
+- No local command execution through SSH configuration.
+- No configured remote-command override.
+- No automatic host-key updates.
+
+Remote command construction uses validated configuration values,
+restricted command names, and shell-safe argument construction.
+
+Existing local SSH configuration remains part of the trusted
+environment. Review SSH aliases, proxy configuration, identity
+selection, and related settings before deployment.
+
+These controls are not a substitute for protecting the local
+operating-system account and SSH configuration.
+
+### Transport Resource Limits
+
+| Resource | Limit |
+|---|---:|
+| Local transport execution deadline | 60 seconds |
+| Captured stdout | 1 MiB |
+| Captured stderr | 64 KiB |
+| SSH connection attempts | 1 |
+
+SSH connection and server-alive settings are separately configurable
+within the supported configuration limits.
+
+Stdout and stderr are collected concurrently.
+
+The transport detects output-limit violations during collection
+and attempts to terminate and clean up the local process group.
+
+The local execution deadline is not a guarantee of remote command
+cancellation. Remote processes may require separate investigation
+following an interrupted connection.
+
+The operator does not automatically retry failed commands.
+
+### Controller Response Contract
+
+The remote controller returns one newline-terminated JSON object.
+
+The operator validates:
+
+- UTF-8 encoding.
+- Exactly one JSON response line.
+- Response size.
+- JSON syntax.
+- Duplicate object keys, including nested objects.
+- Nonstandard and nonfinite numeric values.
+- Required envelope fields.
+- Response schema version.
+- Requested command identity.
+- UTC timestamp syntax and calendar validity.
+- Success and failure envelope consistency.
+- Controller exit-code consistency.
+- Structured controller error fields.
+
+Unexpected remote stderr is treated as a protocol failure when
+validating a controller response.
+
+A valid response is forwarded as structured JSON.
+
+The operator does not independently validate every command-specific
+data field or establish the freshness of the remote timestamp.
+
+The controller response remains a distinct contract from the
+macOS operator's local error response.
+
+### Output Streams
+
+| Condition | Stdout | Stderr |
+|---|---|---|
+| Valid controller success | Controller JSON | Empty |
+| Valid controller failure | Controller JSON | Empty |
+| Local operator failure | Normally empty | Operator error JSON |
+| Wrapper-local failure | Normally empty | Wrapper error JSON |
+| Help | Human-readable help | Normally empty |
+
+The direct Python interface and raw convenience mode produce
+compact JSON for normal controller responses.
+
+The default convenience mode formats controller JSON for humans.
+
+Local operator errors are not passed through the JSON formatter.
+
+If an operator failure produces no stdout, the convenience script
+preserves the original failure exit code without invoking the
+formatter.
+
+Output-stream failures are handled where possible. Data already
+written to an output stream cannot be retracted.
+
+### Exit Status
+
+Valid remote controller exit codes are preserved.
+
+| Exit code | Meaning |
+|---:|---|
+| 0 | Successful controller inspection |
+| 1 | Controller operational error |
+| 2 | Invalid arguments or unsupported command |
+| 3 | Controller configuration error |
+| 4 | Unsupported controller platform |
+| 5 | Reserved controller safety restriction |
+| 10 | Local operator configuration error |
+| 11 | SSH transport error |
+| 12 | Controller response protocol error |
+| 13 | Local operational or wrapper environment error |
+| 14 | Output stream or JSON formatting error |
+| 130 | Operator interruption |
+
+Exit code 2 may originate from either the local interface or
+the remote controller.
+
+The output stream and structured error source identify the
+failure domain.
+
+Exit code 5 is reserved for future controller safety restrictions;
+the current read-only commands do not implement maintenance
+lifecycle operations.
+
+### Structured Operator Errors
+
+Local operator errors use an independent JSON envelope.
+
+Illustrative example:
+
+```json
+{
+    "operator_schema_version": 1,
+    "operator_version": "0.1.0",
+    "source": "macos_operator",
+    "command": "health",
+    "success": false,
+    "timestamp": "2026-12-18T16:00:00Z",
+    "error": {
+        "code": "SSH_TIMEOUT",
+        "message": "SSH operation timed out"
+    }
+}
+```
+
+The timestamp and message above are illustrative.
+
+Operator error codes include:
+
+| Error code | Failure domain |
+|---|---|
+| `INVALID_ARGUMENTS` | Local CLI validation |
+| `LOCAL_CONFIGURATION_ERROR` | Private configuration |
+| `CONTROLLER_PROTOCOL_ERROR` | Remote response validation |
+| `LOCAL_OPERATIONAL_ERROR` | Unexpected local failure |
+| `OUTPUT_STREAM_ERROR` | Local output failure |
+| `OPERATOR_INTERRUPTED` | Interrupted operator |
+
+SSH transport failures use more specific error classifications.
+
+### Structured SSH Transport Errors
+
+All SSH transport errors use operator exit code 11.
+
+| Error code | Meaning |
+|---|---|
+| `SSH_TRANSPORT_ERROR` | Generic transport failure |
+| `SSH_TIMEOUT` | Local execution deadline exceeded |
+| `SSH_CONNECTION_ERROR` | SSH returned exit status 255 |
+| `SSH_STDOUT_LIMIT` | Captured stdout limit exceeded |
+| `SSH_STDERR_LIMIT` | Captured stderr limit exceeded |
+| `SSH_EXECUTION_ERROR` | Local process execution failure |
+| `SSH_PROCESS_TERMINATED` | Unexpected process termination |
+| `SSH_CLEANUP_ERROR` | Transport cleanup failure |
+| `SSH_UNSUPPORTED_COMMAND` | Command outside the supported boundary |
+
+Public transport messages are sanitized.
+
+Raw SSH diagnostics are not forwarded as operator error messages.
+
+An SSH exit status of 255 does not independently distinguish
+authentication, host-key verification, DNS, routing, or other
+SSH connection failures.
+
+### Wrapper Errors
+
+The convenience scripts have a smaller local error envelope.
+
+Illustrative example:
+
+```json
+{
+    "source": "macos_wrapper",
+    "success": false,
+    "error": {
+        "code": "JSON_FORMAT_ERROR",
+        "message": "Unable to format operator response"
+    }
+}
+```
+
+Wrapper-local errors may include:
+
+- `INVALID_ARGUMENTS`
+- `WRAPPER_PATH_ERROR`
+- `PYTHON_ENVIRONMENT_ERROR`
+- `JSON_FORMAT_ERROR`
+
+The wrapper preserves the original operator failure exit status
+when both the operator and formatter fail.
+
+Early shell startup failures may occur before the structured
+wrapper error handler is available.
+
+### Automated Monitoring Considerations
+
+Future monitoring software should prefer the direct Python interface
+or the convenience scripts with `--raw`.
+
+Monitoring software must inspect:
+
+1. Process exit status.
+2. The appropriate output stream.
+3. JSON envelope type and schema version.
+4. The response success field.
+5. Command-specific health and status data.
+6. Response timestamps and freshness requirements.
+
+A successful inspection is not equivalent to a healthy application.
+
+A future monitoring implementation should define independent
+connectivity, controller availability, application health,
+webcam freshness, retry, alerting, and recovery policies.
+
+Docker-based monitoring and Telegram notifications are planned
+future capabilities, not part of operator version 0.1.0.
+
+### Validation Status
+
+The December 18, 2026 development checkpoint was validated on:
+
+| Component | Environment |
+|---|---|
+| Operating system | macOS 27.3 |
+| Architecture | Apple Silicon arm64 |
+| Python | 3.11.18 |
+| Bash | 3.2.57 |
+| OpenSSH | 10.6p1 |
+
+Permanent regression coverage added by this milestone:
+
+| Test module | Tests |
+|---|---:|
+| `test_sshTransport.py` | 58 |
+| `test_controllerResponse.py` | 58 |
+| `test_macosOperator.py` | 74 |
+| `test_operatorWrappers.py` | 34 |
+| Total new tests | 224 |
+| Total project regression tests | 1197 |
+
+All 1197 tests passed during final integrated validation, with
+zero failures, errors, skips, or observed resource cleanup warnings.
+
+Validation included actual local wrapper-to-operator execution
+using deliberately unavailable configuration files.
+
+Successful remote responses and SSH transport behavior were
+tested using controlled simulations and local subprocesses.
+
+No Raspberry Pi connection or production operation was performed
+during this development milestone.
+
+### Outstanding Integration Work
+
+Before operational use:
+
+1. Review the Raspberry Pi development installation.
+2. Verify private operator configuration and SSH trust.
+3. Validate noninteractive SSH authentication.
+4. Confirm compatible remote controller version and schema.
+5. Execute the read-only version command.
+6. Execute and inspect the health command.
+7. Execute and inspect the status command.
+8. Confirm that webcam production operation remains unaffected.
+9. Validate Mac mini installation and configuration.
+10. Review interruption behavior during a live SSH session.
+
+Maintenance lifecycle commands remain outside the implemented
+read-only command boundary.

@@ -460,3 +460,230 @@ Do not interpret a successful status response as permission
 to perform deployment or maintenance operations.
 
 Actual Raspberry Pi validation remains pending.
+
+---
+
+## macOS Remote Operator Development (v0.1.0)
+
+### Development Milestone
+
+Completed local implementation and regression validation on
+December 18, 2026.
+
+The macOS operator provides a read-only SSH interface to the
+Raspberry Pi maintenance controller version 0.2.0.
+
+Supported commands are `version`, `health`, and `status`.
+
+See [MAINTENANCE.md](MAINTENANCE.md) for the complete operator
+architecture, configuration requirements, command usage,
+security controls, JSON contracts, and exit-code definitions.
+
+Live Raspberry Pi integration remains pending.
+
+### Implementation Files
+
+| File | Responsibility |
+|---|---|
+| `utilities/macos/ssh_transport.py` | Secure SSH construction and bounded execution |
+| `utilities/macos/controller_response.py` | Strict controller response validation |
+| `utilities/macos/operator.py` | JSON-first operator CLI |
+| `utilities/macos/operator-common.sh` | Shared Bash wrapper implementation |
+| `utilities/macos/park-version.sh` | Version convenience command |
+| `utilities/macos/park-health.sh` | Health convenience command |
+| `utilities/macos/park-status.sh` | Status convenience command |
+
+The existing operator configuration loader and shared utility
+configuration loader are reused without modification.
+
+The Raspberry Pi controller and webcam application source
+were not modified during this milestone.
+
+### Development Environment
+
+The implementation was validated using:
+
+| Component | Version |
+|---|---|
+| macOS | 27.3 |
+| Architecture | Apple Silicon arm64 |
+| Python | 3.11.18 |
+| Native Bash | 3.2.57 |
+| Native OpenSSH | 10.6p1 |
+| OpenSSH cryptographic library | LibreSSL 3.3.6 |
+
+Use the existing project virtual environment and development
+setup procedures.
+
+No additional third-party Python dependencies were introduced.
+
+The convenience scripts use Python's standard library JSON
+formatter rather than requiring `jq`.
+
+Maintain compatibility with the Bash version supplied by macOS.
+
+The implementation does not depend on VS Code, Warp, or a
+particular interactive terminal application.
+
+### Local Development Commands
+
+The following commands are safe local checks and do not require
+a Raspberry Pi connection:
+
+```bash
+.venv/bin/python -B -m utilities.macos.operator --help
+
+./utilities/macos/park-version.sh --help
+
+./utilities/macos/park-health.sh --help
+
+./utilities/macos/park-status.sh --help
+```
+
+Invoking an actual operator command without `--help` may
+initiate a remote SSH connection.
+
+Do not use live commands as routine unit tests.
+
+### Permanent Regression Tests
+
+| Test module | Tests |
+|---|---:|
+| `tests/test_sshTransport.py` | 58 |
+| `tests/test_controllerResponse.py` | 58 |
+| `tests/test_macosOperator.py` | 74 |
+| `tests/test_operatorWrappers.py` | 34 |
+| Total new tests | 224 |
+
+The project regression suite increased from 973 to 1197 tests
+during this milestone.
+
+All 1197 tests passed final integrated validation on the
+MacBook, with zero failures, errors, skips, or observed
+resource cleanup warnings.
+
+Run the complete regression suite:
+
+```bash
+.venv/bin/python -B -W error::ResourceWarning \
+    -m unittest discover -s tests -v
+```
+
+Run the operator-specific regression modules:
+
+```bash
+for module in \
+    test_sshTransport.py \
+    test_controllerResponse.py \
+    test_macosOperator.py \
+    test_operatorWrappers.py
+do
+    .venv/bin/python -B -W error::ResourceWarning \
+        -m unittest discover \
+        -s tests \
+        -p "$module" \
+        -v || break
+done
+```
+
+Validate Bash source syntax:
+
+```bash
+for script in \
+    utilities/macos/operator-common.sh \
+    utilities/macos/park-version.sh \
+    utilities/macos/park-health.sh \
+    utilities/macos/park-status.sh
+do
+    /bin/bash -n "$script" || break
+done
+```
+
+Test method names must be unique within each test class.
+Identical method names in different test classes are valid.
+
+Platform-specific integration tests must report unsupported
+platforms as explicit skips rather than silently returning
+without performing their assertions.
+
+### Test Isolation
+
+Permanent operator regression tests use:
+
+- Simulated SSH responses.
+- Controlled local subprocesses.
+- Temporary private configuration files.
+- Isolated project directories.
+- The actual Python standard library JSON formatter.
+- Actual local CLI and wrapper invocation.
+- Explicit timeout and resource cleanup checks.
+
+Tests must not require production SSH credentials, camera
+credentials, AWS credentials, or access to the Raspberry Pi.
+
+Private configuration files must remain ignored and untracked.
+
+Do not print private configuration contents in development
+diagnostics.
+
+### Portability
+
+The convenience scripts resolve the project directory and
+virtual environment relative to their installed location.
+
+Do not hardcode a developer's home directory, SSH destination,
+Tailscale address, or remote application directory.
+
+Use private operator configuration for machine-specific settings.
+
+The MacBook and Mac mini should use independent local
+configuration files and their own development environments.
+
+Do not commit virtual environments or private configurations.
+
+Actual Mac mini deployment and Intel macOS compatibility
+have not yet been validated.
+
+### Development Safety Boundary
+
+This milestone implements read-only diagnostics.
+
+Maintenance lifecycle commands, application restarts, deployment,
+scheduler changes, and automated recovery remain unimplemented.
+
+Future changes must preserve:
+
+- Explicit command allowlists.
+- Strict SSH host-key verification.
+- Noninteractive authentication.
+- Bounded subprocess execution.
+- Bounded stdout and stderr collection.
+- Structured and sanitized local errors.
+- Controller response schema validation.
+- Exit-code preservation.
+- Private configuration isolation.
+- Regression test independence from production infrastructure.
+
+Existing local SSH configuration is part of the trusted
+execution environment.
+
+Static source checks are supplementary and do not constitute
+a comprehensive security audit.
+
+### Next Development Milestone
+
+Complete controlled Raspberry Pi integration before adding
+maintenance lifecycle operations.
+
+Review remote development installation, controller compatibility,
+private configuration, SSH trust, and noninteractive authentication.
+
+Validate the read-only commands individually while confirming
+that production webcam updates remain unaffected.
+
+Subsequent work includes Mac mini deployment, monitoring policy,
+Docker-based monitoring, Telegram notifications, and controlled
+maintenance lifecycle capabilities.
+
+Do not interpret the current local regression results as
+confirmation of live remote integration.
